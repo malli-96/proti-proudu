@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Proti proudu – 3D let nad řekou</title>
+<meta name="description" content="Letoun, který pije z řeky. Leť proti proudu od delty až k prameni, nízko nabírej energii, výš tě uvidí radar. Hra běží přímo v prohlížeči.">
+<meta name="theme-color" content="#0b1c24">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f5a66'/%3E%3Cpath d='M16 3l3 11 10 7v3l-10-3-1 6h-4l-1-6-10 3v-3l10-7z' fill='%23fff6e8'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+</head>
+<body data-ui="menu">
+<canvas id="gl"></canvas>
+
+<div id="hud" aria-hidden="true">
+  <div class="tl"><div id="score">0</div><div id="flow"><b id="mult">×1</b><i></i></div></div>
+  <div class="tc"><div id="prog"><div id="ticks"></div><i></i></div><div id="dist"></div></div>
+  <div id="alt"><div class="tape"><span id="radarLine"><em>Radar</em></span><span class="water"><em>Voda</em></span><i><b id="altN">20 m</b></i></div></div>
+  <div class="bot">
+    <div class="g" id="hull"><span>Trup</span><div><i></i></div></div>
+    <div class="g big" id="energy"><span>Energie</span><div><i></i></div></div>
+    <div class="rk"><span>Rakety</span><b id="rk">4</b></div>
+  </div>
+  <div id="aim"></div><div id="lock"><i></i></div><div id="pops"></div>
+  <div id="title"><strong id="titA"></strong><span id="titB"></span></div>
+</div>
+<div id="say" role="status"></div>
+
+<div id="touch"><div id="stick"><div id="knob"></div></div><button id="tR" aria-label="Odpálit raketu">Raketa</button><button id="tB" aria-label="Přidat plyn">Plyn</button></div>
+<button id="pauseBtn" aria-label="Pozastavit hru"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M7 5h3v14H7zM14 5h3v14h-3z" fill="currentColor"/></svg></button>
+
+<main id="menu" class="ui">
+  <h1>Proti <br>proudu</h1>
+  <p class="lead">Tvůj letoun pije z řeky. Nízko nad hladinou nabíráš energii, nad 62 metry tě uvidí radar. Probij se pěti krajinami až k prameni.</p>
+  <button id="start" class="go">Vzlétnout</button>
+  <div id="stagesWrap" hidden><p>Začít v krajině</p><div id="stages"></div></div>
+  <p id="best"></p>
+  <div class="help">
+    <dl class="desk"><dt>Myš / šipky / WASD</dt><dd>řízení a výška</dd><dt>Levé tlačítko / mezerník</dt><dd>kanón</dd><dt>Pravé tlačítko / X</dt><dd>naváděná raketa</dd><dt>Shift</dt><dd>přídavné spalování</dd><dt>P / M</dt><dd>pauza / zvuk</dd></dl>
+    <dl class="mob"><dt>Tažení prstem</dt><dd>řízení a výška</dd><dt>Kanón</dt><dd>střílí sám</dd><dt>Tlačítka vpravo</dt><dd>raketa a plyn</dd></dl>
+  </div>
+  <div class="opts"><label>Kvalita <select id="q"><option value="low">Nízká</option><option value="medium">Střední</option><option value="high">Vysoká</option></select></label><label><input type="checkbox" id="inv"> Obrátit výšku</label><button id="snd">Zvuk zapnutý</button><button id="fs">Celá obrazovka</button></div>
+</main>
+
+<section id="pause" class="ui mid"><h2>Pauza</h2><button id="resume" class="go">Pokračovat</button><button id="quit" class="alt">Zpět do nabídky</button></section>
+<section id="over" class="ui mid"><p id="ovWhy"></p><h2 id="ovScore">0</h2><p id="ovBest"></p><dl><div><dt>Uletěno</dt><dd id="ovKm"></dd></div><div><dt>Zásahů</dt><dd id="ovKills"></dd></div><div><dt>Krajina</dt><dd id="ovStage"></dd></div></dl><button id="again" class="go">Letět znovu</button><button id="toMenu" class="alt">Zpět do nabídky</button></section>
+<section id="nogl" class="ui mid"><h2>Chybí WebGL</h2><p>Prohlížeč nedokáže spustit 3D grafiku. Zapni hardwarovou akceleraci, nebo zkus aktuální Chrome, Edge či Firefox.</p></section>
+<div id="load"><span>Plním řeku…</span></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
