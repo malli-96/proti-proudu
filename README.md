@@ -9,7 +9,7 @@
 - **Kanón** střílí jen tam, kam míří příď. **Rakety** se navádějí samy na cíl v oranžovém rámečku.
 - **Radar** tě nad 62 m zaměří a pošle řízenou střelu. Ztratí tě, když klesneš pod 17 m, nebo ji můžeš sestřelit.
 - **Proud** je násobič skóre až ×8. Roste za zásahy, průlety oblouky, těsné průlety kolem skal a let u hladiny. Zásah ho srazí na polovinu.
-- **Přehrada** uzavírá každou krajinu. Znič tři modrá jádra a prolétni průrvou, nebo hráz přeleť v dosahu radaru.
+- **Přehrada** uzavírá každou krajinu. Znič modré jádro, které je pokaždé jinde, a prolétni průrvou, nebo hráz přeleť v dosahu radaru.
 - **Čluny s nádržemi** po zničení uvolní rakety, nebo opravu trupu.
 
 Pět krajin: Delta za úsvitu, Rudý kaňon, Mlžné věže, Fjord polární záře a Pramen v ohni. Potom řeka začíná znovu, rychleji.

@@ -6,7 +6,7 @@ import { waterMat } from './water.js';
 import { treeGeometry, leafMaterial, rockGeometry } from './nature.js';
 
 /* ---------- řeka ---------- */
-// Sklon řeky je dán vlnami, před každou přehradou se tok narovná, aby šlo mířit na jádra.
+// Sklon řeky je dán vlnami, před každou přehradou se tok narovná, aby šlo mířit na jádro.
 const slope0 = (d) => {
   const k = Math.max(1, Math.round((d + 400) / STAGE)), q = d - k * STAGE, straight = ss(-1250, -850, q) * (1 - ss(40, 420, q));
   return ((150 / 560) * Math.cos(d / 560 + 0.4) + (58 / 233) * Math.cos(d / 233 + 1.3) + (10 / 97) * Math.cos(d / 97)) * (1 - straight);
@@ -220,7 +220,7 @@ export class World {
       const wd = 11 + r() * 10, N = pts.length, pos = [], uv = [], ix = []; let L = 0;
       pts.forEach(([u, h], i) => {
         if (i) L += Math.hypot(u - pts[i - 1][0], h - pts[i - 1][1]);
-        for (let k = 0; k < 2; k++) { { const q = (k - 0.5) * wd * (1.3 - 0.45 * (i / N)); pos.push(c + side * (u - 2.6 - q * 0.45), h + 1.5, -(d - d0) - q); } uv.push(k, L); }
+        for (let k = 0; k < 2; k++) { { const q = (k - 0.5) * wd * (1.3 - 0.45 * (i / N)); pos.push(c + side * (u - 2.6 - q * 0.45), h + 1.5, -(d - d0) - q); } uv.push(k, -L); }
         if (i) { const a = i * 2; ix.push(a - 2, a - 1, a, a - 1, a + 1, a); }
       });
       const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); fg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); fg.setIndex(ix);

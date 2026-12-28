@@ -76,8 +76,9 @@ export class Game {
     else if (q.t === 'dam') {
       o = new THREE.Group(); for (const x of [-59, 59]) { const m = mesh(GEO.damSide); m.position.x = x; o.add(m); } e.mid = mesh(GEO.damMid); o.add(e.mid); e.falls = [];
       for (const x of [-41, 41]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(9, 62), fallMat); const uv = f.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, (1 - uv.getY(i)) * 62); f.position.set(x, 29, 14); f.renderOrder = 61; o.add(f); }
-      Object.assign(e, { gate: 1, cores: 3, x: c }); this.dam = e;
-      for (const u of [-18, 0, 18]) this.put({ t: 'core', d: q.d - 9, x: c + u, y: 30, r: 5.6, hp: 12 + Math.min(7, s * 0.8), sc: 500, ph: 0, dam: e }, mesh(GEO.core));
+      Object.assign(e, { gate: 1, cores: 1, x: c }); this.dam = e;
+      let k; do k = (Math.random() * 9) | 0; while (k === this.slot); this.slot = k; // jedno jádro, pokaždé v jiném poli hráze
+      this.put({ t: 'core', d: q.d - 9, x: c + ((k % 3) - 1) * 18, y: [15, 30, 47][(k / 3) | 0], r: 5.6, hp: 14 + Math.min(8, s), sc: 500, ph: 0, dam: e }, mesh(GEO.core));
       for (const u of s ? [-34, 34] : []) this.put({ t: 'turret', d: q.d - 3, x: c + u, y: 77, oy: -1, r: 4, hp: 6, sc: 200, cd: 1 + Math.random(), ph: 0 }, mesh(GEO.turret));
     }
     this.put(e, o);
@@ -91,7 +92,7 @@ export class Game {
     if (e.gone) return; const z = -e.d, k = { barge: 2.1, boat: 1.25, heli: 1.1, foe: 1.1, mine: 0.75, sam: 1.4, core: 1.6, turret: 1 }[e.t] || 1;
     this.fx.explode(e.x, e.y, z, k, e.v ? -e.v * 0.4 : 0); this.snd.play('boom', k * clamp(1.4 - (e.d - this.p.d) / 700, 0.25, 1)); this.cam.shake = Math.max(this.cam.shake, k * clamp(1 - (e.d - this.p.d) / 260, 0, 1) * 0.8);
     if (!quiet) { this.gain(e.sc, e); this.p.flow = Math.min(112, this.p.flow + (e.t === 'mine' ? 4 : 10)); this.kills++; if (this.kills % 6 === 0) this.p.rk = Math.min(9, this.p.rk + 1); }
-    if (e.t === 'core') { e.o.geometry = GEO.coreDead; e.hp = 0; e.gone = 2; const D = e.dam; if (--D.cores === 0) this.breach(D); else this.hud.say(`Zbývá ${D.cores === 1 ? 'jedno jádro' : 'dvě jádra'}`); return; }
+    if (e.t === 'core') { e.o.geometry = GEO.coreDead; e.hp = 0; e.gone = 2; const D = e.dam; D.cores = 0; this.breach(D); return; }
     this.kill(e);
     if (e.t === 'barge') { this.spawn({ t: 'gift', d: e.d + 40, u: e.x - riverC(e.d + 40), k: this.p.hull < 45 ? 'H' : e.gift }); for (const q of this.ents) if (!q.gone && q.hp && q !== e && Math.hypot(q.x - e.x, q.d - e.d) < 34) this.hit(q, 6); }
   }
@@ -139,7 +140,7 @@ export class Game {
       // radar
       const seen = p.y > RADAR; this.radar = clamp(this.radar + dt * (seen ? 0.42 : -0.5), 0, 1); if (seen && this.once('radar', 2.4)) { this.snd.play('warn'); this.hud.say('Radar tě vidí, klesni pod 62 m'); }
       if (this.radar >= 1) { this.radar = 0.3; this.missile(riverC(p.d + 560) + (Math.random() < 0.5 ? -1 : 1) * (riverW(p.d) + 20), 14, p.d + 560); }
-      if (this.dam && !this.dam.open && !this.dam.passed && this.dam.d - p.d < 900 && this.once('dam', 60)) this.hud.say('Přehrada! Znič tři jádra, nebo ji přeleť');
+      if (this.dam && !this.dam.open && !this.dam.passed && this.dam.d - p.d < 900 && this.once('dam', 60)) this.hud.say('Přehrada! Znič modré jádro, nebo ji přeleť');
       this.aim(); if (inp.fire && !empty && p.cool <= 0) this.gun(); if (inp.rocket) { inp.rocket = false; this.launch(); }
       const ns = Math.floor((p.d - 260) / STAGE); if (ns > this.stage) { this.stage = ns; this.snd.play('stage'); const n = ns - this.startStage; this.score += 1000 * n; this.hud.title(biomeIndex(ns) === 0 ? 'Pramen dobyt' : stageName(ns), biomeIndex(ns) === 0 ? 'Řeka začíná znovu a je rychlejší' : BIOMES[biomeIndex(ns)].note); if (ns > this.maxStage) { this.maxStage = ns; localStorage.setItem('pp_stage', Math.min(ns, 4)); } }
     }
@@ -264,7 +265,7 @@ export class Game {
   autopilot(demo) {
     const p = this.p; let u = Math.sin(this.t * 0.31) * 12, y = demo ? 11 + 8 * Math.sin(this.t * 0.23) : p.en < 60 ? 3 : 20;
     for (const e of this.ents) { const f = e.d - p.d; if (f < 0 || f > 230) continue; if (e.solid && p.y < e.top + 6) { const eu = e.x - riverC(e.d); if (Math.abs(eu - u) < e.solid + 12) u = eu + (eu > 0 ? -1 : 1) * (e.solid + 17); } else if (e.gate) { if (e.t === 'dam') { u = 0; y = e.open ? 25 : 90; } else { u = 0; y = 18; } } else if (e.t === 'mine') y = Math.max(y, 14); else if (e.t === 'boat' || e.t === 'barge') y = Math.max(y, 18); }
-    if (this.dam && this.dam.d - p.d < 900 && this.dam.d > p.d) { if (this.dam.d - p.d > 230) { const c = this.ents.find((e) => e.t === 'core' && !e.gone); if (c) { u = c.x - riverC(c.d); y = 30; } } }
+    if (this.dam && this.dam.d - p.d < 900 && this.dam.d > p.d) { if (this.dam.d - p.d > 230) { const c = this.ents.find((e) => e.t === 'core' && !e.gone); if (c) { u = c.x - riverC(c.d); y = c.y; } } }
     if (!demo && p.en > 50 && !(this.dam && this.dam.d > p.d && this.dam.d - p.d < 900)) { let m = 420; for (const e of this.ents) { const f = e.d - p.d; if (e.gone || !e.hp || e.t === 'sam' || e.t === 'mine' || f < 110 || f > m) continue; m = f; u = clamp(e.x - riverC(e.d), -45, 45); y = Math.max(e.y, 6); } }
     return { x: clamp((riverC(p.d + 25) + u - p.x) / 14, -1, 1), y: clamp((y - p.y) / 9, -1, 1), fire: !demo, boost: false, rocket: !demo && !!this.tgt && (this.tgt.t === 'core' ? this.once('botR', 1) : p.rk > 3 && Math.random() < 0.004) };
   }
