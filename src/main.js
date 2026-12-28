@@ -39,42 +39,57 @@ function setQuality(k, user) { quality = k; if (user) { auto = false; store.set(
 addEventListener('resize', resize);
 
 /* ---------- ovládání ---------- */
-const K = {}, inp = { x: 0, y: 0, fire: false, boost: false, rocket: false }, mouse = { on: false, x: 0, y: 0, l: false }, tch = { id: null, x0: 0, y0: 0, x: 0, y: 0, boost: false }; let inv = store.get('inv', '0') === '1';
+const K = {}, inp = { x: 0, y: 0, fire: false, boost: false, rocket: false }, mouse = { x: 0, y: 0, l: false }, tch = { id: null, x0: 0, y0: 0, x: 0, y: 0, boost: false }, pad = { on: false, i: -1, b: [], x: 0, y: 0, fire: false, boost: false };
+let inv = store.get('inv', '0') === '1', sens = +store.get('sens', 1) || 1, pausedAt = 0; const one = (v) => Math.max(-1, Math.min(1, v)), playing = () => game.mode === 'play' && !paused, mouseOn = () => playing() && !pad.on && !touch;
 addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'SELECT') return; if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code) && game.mode === 'play') e.preventDefault(); if (e.repeat) return; K[e.code] = 1; mouse.on = mouse.on && !/^(Arrow|Key[WASD])/.test(e.code);
-  if (e.code === 'KeyX' || e.code === 'ControlLeft' || e.code === 'ControlRight') inp.rocket = true; if (e.code === 'KeyP' || e.code === 'Escape') pause(); if (e.code === 'KeyM') setMute(!snd.muted);
+  if (/SELECT|INPUT/.test(e.target.tagName)) return; if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code) && game.mode === 'play') e.preventDefault(); if (e.repeat) return; K[e.code] = 1;
+  if (e.code === 'KeyX' || e.code === 'ControlLeft' || e.code === 'ControlRight') inp.rocket = true; if (e.code === 'KeyP' || (e.code === 'Escape' && performance.now() - pausedAt > 300)) pause(); if (e.code === 'KeyM') setMute(!snd.muted);
 });
-addEventListener('keyup', (e) => (K[e.code] = 0)); addEventListener('blur', () => { for (const k in K) K[k] = 0; mouse.l = false; if (game.mode === 'play' && !paused && !Q.has('bot')) pause(true); });
+addEventListener('keyup', (e) => (K[e.code] = 0)); addEventListener('blur', () => { for (const k in K) K[k] = 0; mouse.l = false; if (playing() && !Q.has('bot')) pause(true); });
+// Myš řídí pohybem, ne polohou kurzoru: posun vychýlí řízení a to se samo vrací na střed. Kurzor je za letu zamčený.
 const cv = $('gl'); cv.addEventListener('contextmenu', (e) => e.preventDefault());
-addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 1) mouse.on = true; mouse.x = (e.clientX / innerWidth) * 2 - 1; mouse.y = (e.clientY / innerHeight) * 2 - 1; } else if (e.pointerId === tch.id) { tch.x = Math.max(-1, Math.min(1, (e.clientX - tch.x0) / 62)); tch.y = Math.max(-1, Math.min(1, (e.clientY - tch.y0) / 62)); $('stick').style.transform = `translate(${tch.x0}px,${tch.y0}px)`; $('knob').style.transform = `translate(${tch.x * 40}px,${tch.y * 40}px)`; } });
-cv.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') { if (e.button === 0) mouse.l = true; if (e.button === 2) inp.rocket = true; } else if (tch.id === null) { Object.assign(tch, { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 }); $('stick').style.transform = `translate(${e.clientX}px,${e.clientY}px)`; $('stick').classList.add('on'); $('knob').style.transform = ''; } });
-const pu = (e) => { if (e.pointerType === 'mouse') { if (e.button === 0) mouse.l = false; } else if (e.pointerId === tch.id) { tch.id = null; tch.x = tch.y = 0; $('stick').classList.remove('on'); } }; addEventListener('pointerup', pu); addEventListener('pointercancel', pu);
+function lock() { mouse.x = mouse.y = 0; mouse.l = false; if (!mouseOn() || document.pointerLockElement || Q.has('bot')) return; try { cv.requestPointerLock?.()?.catch?.(() => {}); } catch { /* bez zámku se řídí dál, jen kurzor může dojet na okraj */ } }
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && playing() && !pad.on) pause(true); });
+addEventListener('mousemove', (e) => { if (!mouseOn()) return; const c = (v) => Math.max(-120, Math.min(120, v)); mouse.x = one(mouse.x + (c(e.movementX) / 180) * sens); mouse.y = one(mouse.y - (c(e.movementY) / 130) * sens); });
+cv.addEventListener('mousedown', (e) => { if (!mouseOn()) return; if (e.button === 0) mouse.l = true; if (e.button === 2) inp.rocket = true; if (!document.pointerLockElement) { const l = mouse.l; lock(); mouse.l = l; } }); addEventListener('mouseup', (e) => { if (e.button === 0) mouse.l = false; });
+addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse' && e.pointerId === tch.id) { tch.x = one((e.clientX - tch.x0) / 62); tch.y = one((e.clientY - tch.y0) / 62); $('stick').style.transform = `translate(${tch.x0}px,${tch.y0}px)`; $('knob').style.transform = `translate(${tch.x * 40}px,${tch.y * 40}px)`; } });
+cv.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse' && tch.id === null) { Object.assign(tch, { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 }); $('stick').style.transform = `translate(${e.clientX}px,${e.clientY}px)`; $('stick').classList.add('on'); $('knob').style.transform = ''; } });
+const pu = (e) => { if (e.pointerId === tch.id) { tch.id = null; tch.x = tch.y = 0; $('stick').classList.remove('on'); } }; addEventListener('pointerup', pu); addEventListener('pointercancel', pu);
 $('tR').addEventListener('pointerdown', () => (inp.rocket = true)); $('tB').addEventListener('pointerdown', () => (tch.boost = true)); for (const v of ['pointerup', 'pointercancel', 'pointerleave']) $('tB').addEventListener(v, () => (tch.boost = false));
-let padB = 0, padS = 0;
-function gather() {
-  let x = (K.ArrowRight || K.KeyD ? 1 : 0) - (K.ArrowLeft || K.KeyA ? 1 : 0), y = (K.ArrowUp || K.KeyW ? 1 : 0) - (K.ArrowDown || K.KeyS ? 1 : 0), fire = !!(K.Space || mouse.l), boost = !!(K.ShiftLeft || K.ShiftRight);
-  const dz = (v, k) => (Math.abs(v) < k ? 0 : (v - Math.sign(v) * k) / (1 - k));
-  if (!x && !y && mouse.on && !touch) { x = Math.max(-1, Math.min(1, dz(mouse.x, 0.05) * 1.7)); y = Math.max(-1, Math.min(1, -dz(mouse.y, 0.06) * 1.7)); }
-  if (tch.id !== null) { x = tch.x; y = -tch.y; } if (touch) { fire = true; boost ||= tch.boost; }
-  const g = navigator.getGamepads && [...navigator.getGamepads()].find(Boolean); if (g) { const a = dz(g.axes[0] || 0, 0.14), b = dz(g.axes[1] || 0, 0.14); if (a || b) { x = a; y = -b; } const B = (i) => g.buttons[i] && g.buttons[i].pressed; fire ||= B(0) || B(7); boost ||= B(1) || B(6); const r = B(2) || B(5); if (r && !padB) inp.rocket = true; padB = r; const s = B(9); if (s && !padS) { if (game.mode === 'play') pause(); else start(); } padS = s; }
+const dz = (v, k) => (Math.abs(v) < k ? 0 : (v - Math.sign(v) * k) / (1 - k));
+// Gamepad nebo joystick: dokud je připojený, myš za letu neřídí. Čte se i v pauze a v nabídkách.
+function pollPad() {
+  const all = [...(navigator.getGamepads?.() || [])].filter((g) => g && g.connected && g.axes.length > 1), g = all.find((q) => q.buttons.some((b) => b.pressed)) || all.find((q) => q.index === pad.i) || all[0];
+  if (!g) { if (pad.on) { Object.assign(pad, { on: false, i: -1, b: [], x: 0, y: 0, fire: false, boost: false }); body.classList.remove('pad', 'joy'); if (playing()) pause(true); } return; }
+  if (!pad.on) { pad.on = true; mouse.x = mouse.y = 0; mouse.l = false; body.classList.add('pad'); body.classList.toggle('joy', g.mapping !== 'standard'); if (document.pointerLockElement) document.exitPointerLock(); }
+  pad.i = g.index; const B = (i) => !!g.buttons[i]?.pressed, std = g.mapping === 'standard', now = g.buttons.map((b) => b.pressed), hit = (i) => now[i] && !pad.b[i];
+  pad.x = dz(g.axes[0] || 0, 0.14); /* přitáhnout = stoupat */ pad.y = dz(g.axes[1] || 0, 0.14); if (std) { pad.x = one(pad.x + B(15) - B(14)); pad.y = one(pad.y + B(13) - B(12)); }
+  pad.fire = std ? B(0) || B(7) : B(0); pad.boost = std ? B(1) || B(6) : B(2); if (std ? hit(2) || hit(5) : hit(1)) inp.rocket = true;
+  const s = hit(std || now.length > 9 ? 9 : 5), a = hit(0); pad.b = now;
+  if (game.mode === 'play') { if (s || (a && paused)) pause(); } else if ((s || a) && (game.mode === 'menu' || performance.now() - overAt > 900)) start();
+}
+function gather(dt) {
+  let x = (K.ArrowRight || K.KeyD ? 1 : 0) - (K.ArrowLeft || K.KeyA ? 1 : 0), y = (K.ArrowUp || K.KeyW ? 1 : 0) - (K.ArrowDown || K.KeyS ? 1 : 0), fire = !!K.Space, boost = !!(K.ShiftLeft || K.ShiftRight);
+  if (x || y) mouse.x = mouse.y = 0; else if (pad.on) { x = pad.x; y = pad.y; } else if (tch.id !== null) { x = tch.x; y = -tch.y; } else if (mouseOn()) { x = mouse.x; y = mouse.y; }
+  const back = Math.exp(-2.2 * dt); mouse.x *= back; mouse.y *= back; if (pad.on) { fire ||= pad.fire; boost ||= pad.boost; } else fire ||= mouse.l; if (touch) { fire ||= !pad.on; boost ||= tch.boost; }
   inp.x = x; inp.y = inv ? -y : y; inp.fire = fire; inp.boost = boost; return inp;
 }
 
 /* ---------- nabídky ---------- */
-let paused = false, from = 0, fade = 0;
+let paused = false, overAt = 0, from = 0, fade = 0;
 function setMute(m) { snd.mute(m); $('snd').textContent = m ? 'Zvuk vypnutý' : 'Zvuk zapnutý'; }
-function start() { snd.start(); snd.play('ui'); inp.rocket = false; paused = false; fade = 0; game.play(from); world.update(game.p.d, 99); body.dataset.ui = 'play'; document.activeElement?.blur(); }
-function pause(v) { if (game.mode !== 'play') return; paused = v ?? !paused; body.dataset.ui = paused ? 'pause' : 'play'; if (paused) $('resume').focus(); last = performance.now(); }
+function start() { snd.start(); snd.play('ui'); inp.rocket = false; paused = false; fade = 0; game.play(from); world.update(game.p.d, 99); body.dataset.ui = 'play'; document.activeElement?.blur(); lock(); }
+function pause(v) { if (game.mode !== 'play') return; paused = v ?? !paused; body.dataset.ui = paused ? 'pause' : 'play'; if (paused) { pausedAt = performance.now(); mouse.l = false; $('resume').focus(); } else { inp.rocket = false; document.activeElement?.blur(); lock(); } last = performance.now(); }
 function menu() { paused = false; game.mode = 'menu'; game.reset(0, false); game.p.d = 260 + tour * STAGE; game.p.x = riverC(game.p.d); game.p.inv = 0; fade = 0; stages(); body.dataset.ui = 'menu'; }
 function stages() { const box = $('stages'); box.innerHTML = ''; const max = Q.has('all') ? 4 : Math.min(4, game.maxStage); $('stagesWrap').hidden = !max; if (from > max) from = 0; for (let i = 0; i <= max; i++) { const b = document.createElement('button'); b.textContent = BIOMES[i].name; b.setAttribute('aria-pressed', i === from); b.onclick = () => { from = i; stages(); snd.play('ui'); }; box.append(b); } $('best').textContent = game.best ? 'Osobní rekord ' + game.best.toLocaleString('cs-CZ') : ''; }
 $('start').onclick = $('again').onclick = start; $('resume').onclick = () => pause(false); $('quit').onclick = $('toMenu').onclick = menu; $('pauseBtn').onclick = () => pause(); $('snd').onclick = () => { snd.start(); setMute(!snd.muted); };
-$('q').onchange = (e) => setQuality(e.target.value, true); $('inv').checked = inv; $('inv').onchange = (e) => { inv = e.target.checked; store.set('inv', inv ? '1' : '0'); }; $('fs').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
+$('q').onchange = (e) => setQuality(e.target.value, true); $('inv').checked = inv; $('inv').onchange = (e) => { inv = e.target.checked; store.set('inv', inv ? '1' : '0'); }; $('sens').value = sens; $('sens').oninput = (e) => { sens = +e.target.value; store.set('sens', sens); }; $('fs').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (game.mode === 'play' && !Q.has('bot')) pause(true); snd.c?.suspend(); } else if (snd.c) snd.c.resume(); });
 
 /* ---------- smyčka ---------- */
 let last = performance.now(), tour = +(Q.get('tour') ?? 0), hold = 0, before = 0, capped = 0, warm = performance.now() + 3500; const win = [];
 function step(dt) {
-  U.uTime.value += dt; game.update(dt, gather()); const p = game.p;
+  U.uTime.value += dt; game.update(dt, gather(dt)); const p = game.p;
   if (game.mode === 'menu') { const l = p.d - tour * STAGE; if (l > 3300) { fade -= dt * 2.4; if (fade <= 0) { tour = (tour + 1) % 5; p.d = tour * STAGE + 900; p.x = riverC(p.d); p.vx = 0; game.cam.x = p.x; game.trL.clear(); game.trR.clear(); game.wake.clear(); fx.clear(); world.update(p.d, 99); fade = 0; } } else fade = Math.min(1, fade + dt * 1.2); } else fade = Math.min(1, fade + dt * 1.6);
   updateLook(p.d); world.update(p.d, 1);
   for (const f of world.falls) { const a = f.d - p.d; if (a > -20 && a < 520 && Math.random() < dt * 9) fx.sm(f.x + (Math.random() - 0.5) * 6, 1, -f.d + (Math.random() - 0.5) * f.w * 1.5, (riverC(f.d) - f.x) * 0.1, 5, 0, 2, 5, 17, [1.4, 1.4, 1.4], 0.34, { in: 0.2 }); }
@@ -93,7 +108,7 @@ function draw() {
 }
 function frame(now) {
   requestAnimationFrame(frame); let ms = now - last; last = now; const dt = Math.min(0.05, ms / 1000);
-  if (!paused) step(dt); draw();
+  pollPad(); if (!paused) step(dt); draw(); if (game.mode !== 'over') overAt = now; if (document.pointerLockElement && !playing()) document.exitPointerLock();
   // plynulost: když snímky nestíhají, sníží se rozlišení
   if (now < warm || ms > 250 || document.hidden) return;
   win.push(ms); if (win.length < 60) return;
@@ -108,5 +123,5 @@ function frame(now) {
 
 setMute(snd.muted); from = 0; setQuality(quality); menu();
 game.p.d = +(Q.get('d') ?? 420 + tour * STAGE); game.p.x = riverC(game.p.d); updateLook(game.p.d); world.update(game.p.d, 99); sky.update(game.p.d, 0, true); step(0.016);
-window.PP = { game, world, look, renderer, scene, camera, step, draw, U, fx, sky, start: (s) => { from = s; start(); }, set: (k, v) => (game[k] = v) };
+window.PP = { game, inp, mouse, pad, world, look, renderer, scene, camera, step, draw, U, fx, sky, start: (s) => { from = s; start(); }, set: (k, v) => (game[k] = v) };
 draw(); $('load').classList.add('off'); requestAnimationFrame((t) => { last = t; frame(t); });

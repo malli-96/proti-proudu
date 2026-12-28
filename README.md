@@ -6,6 +6,7 @@
 
 - **Energie** ubývá letem, střelbou a hlavně přídavným spalováním. Doplníš ji letem těsně nad vodou (do 7 m).
 - **Prázdná nádrž** neznamená konec: motor zhasne, zbraně mlčí a letoun klesá k hladině, kde se může napít.
+- **Kanón** střílí jen tam, kam míří příď. **Rakety** se navádějí samy na cíl v oranžovém rámečku.
 - **Radar** tě nad 62 m zaměří a pošle řízenou střelu. Ztratí tě, když klesneš pod 17 m, nebo ji můžeš sestřelit.
 - **Proud** je násobič skóre až ×8. Roste za zásahy, průlety oblouky, těsné průlety kolem skal a let u hladiny. Zásah ho srazí na polovinu.
 - **Přehrada** uzavírá každou krajinu. Znič tři modrá jádra a prolétni průrvou, nebo hráz přeleť v dosahu radaru.
@@ -17,11 +18,13 @@ Pět krajin: Delta za úsvitu, Rudý kaňon, Mlžné věže, Fjord polární zá
 
 | Akce | Klávesnice a myš | Gamepad | Dotyk |
 | --- | --- | --- | --- |
-| Řízení a výška | myš, šipky, WASD | levá páčka | tažení prstem |
+| Řízení a výška | pohyb myší, šipky, WASD | levá páčka, směrový kříž | tažení prstem |
 | Kanón | levé tlačítko, mezerník | A, RT | střílí sám |
 | Raketa | pravé tlačítko, X | X, RB | Raketa |
 | Přídavné spalování | Shift | B, LT | Plyn |
 | Pauza / zvuk | P / M | Start | tlačítko vpravo nahoře |
+
+Myš řídí svým pohybem, ne polohou kurzoru: když se zastaví, letoun se srovná. Připojený gamepad nebo joystick myš za letu vypne (prohlížeč ho ohlásí až po stisku tlačítka). U joysticku je kanón na spoušti, raketa na druhém přídavné spalování na třetím a pauza na šestém (u větších na desátém) tlačítku. Přitažením páčky letoun stoupá, volba Obrátit výšku to otočí.
 
 ## Spuštění
 

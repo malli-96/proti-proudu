@@ -6,7 +6,7 @@ import { GEO, mesh, makeHeli, makeJet, makeVolcano, flameMat } from './models.js
 import { Ribbon } from './fx.js';
 
 const R = (a = 1) => (Math.random() - 0.5) * 2 * a;
-const TOP = 112, SEE = 1500, GAP = 28;
+const TOP = 112, SEE = 1500, GAP = 28, MUZZLE = 620;
 const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
 export const stageName = (s) => `${ROMAN[biomeIndex(s)]}. ${BIOMES[biomeIndex(s)].name}`;
 
@@ -25,7 +25,7 @@ export class Game {
   reset(stage, play) {
     for (const e of this.ents) this.kill(e); this.ents = []; this.pb.length = this.eb.length = 0; for (const r of this.rk) { this.scene.remove(r.o); r.tr.dispose(); } this.rk = [];
     const d = stage * STAGE + (stage ? 420 : 60);
-    this.p = { d, x: riverC(d), y: 20, vx: 0, vy: 0, sp: 88, hull: 100, en: 100, rk: 4, inv: 2, flow: 0, bank: 0, pitch: 0, yaw: 0, boost: 0, cool: 0, side: 1, skim: 0, hurt: 0, dead: 0, wet: 0 };
+    this.p = { d, x: riverC(d), y: 20, vx: 0, vy: 0, sp: 88, hull: 100, en: 100, rk: 6, inv: 2, flow: 0, bank: 0, pitch: 0, yaw: 0, boost: 0, cool: 0, side: 1, skim: 0, hurt: 0, dead: 0, wet: 0 };
     this.score = 0; this.kills = 0; this.radar = 0; this.stage = stage; this.gen = stage; this.queue = []; this.startStage = stage; this.t = 0; this.dam = null; this.warnT = 0; this.lowT = 0; this.tgt = null; this.told = {};
     if (play) { this.generate(stage, d + 500); this.gen = stage + 1; this.hud.title(stageName(stage), BIOMES[biomeIndex(stage)].note); }
     this.trL.clear(); this.trR.clear(); this.wake.clear(); this.fx.clear(); this.cam.x = this.p.x; this.cam.y = 26; this.cam.z = -d + 20; this.jet.visible = true;
@@ -90,7 +90,7 @@ export class Game {
   destroy(e, quiet) {
     if (e.gone) return; const z = -e.d, k = { barge: 2.1, boat: 1.25, heli: 1.1, foe: 1.1, mine: 0.75, sam: 1.4, core: 1.6, turret: 1 }[e.t] || 1;
     this.fx.explode(e.x, e.y, z, k, e.v ? -e.v * 0.4 : 0); this.snd.play('boom', k * clamp(1.4 - (e.d - this.p.d) / 700, 0.25, 1)); this.cam.shake = Math.max(this.cam.shake, k * clamp(1 - (e.d - this.p.d) / 260, 0, 1) * 0.8);
-    if (!quiet) { this.gain(e.sc, e); this.p.flow = Math.min(112, this.p.flow + (e.t === 'mine' ? 4 : 10)); this.kills++; if (this.kills % 8 === 0) this.p.rk = Math.min(9, this.p.rk + 1); }
+    if (!quiet) { this.gain(e.sc, e); this.p.flow = Math.min(112, this.p.flow + (e.t === 'mine' ? 4 : 10)); this.kills++; if (this.kills % 6 === 0) this.p.rk = Math.min(9, this.p.rk + 1); }
     if (e.t === 'core') { e.o.geometry = GEO.coreDead; e.hp = 0; e.gone = 2; const D = e.dam; if (--D.cores === 0) this.breach(D); else this.hud.say(`Zbývá ${D.cores === 1 ? 'jedno jádro' : 'dvě jádra'}`); return; }
     this.kill(e);
     if (e.t === 'barge') { this.spawn({ t: 'gift', d: e.d + 40, u: e.x - riverC(e.d + 40), k: this.p.hull < 45 ? 'H' : e.gift }); for (const q of this.ents) if (!q.gone && q.hp && q !== e && Math.hypot(q.x - e.x, q.d - e.d) < 34) this.hit(q, 6); }
@@ -145,16 +145,24 @@ export class Game {
     }
   }
   once(k, every) { if ((this.told[k] || -1e9) + every > this.t) return false; this.told[k] = this.t; return true; }
+  // směr přídě: tudy letí střely z kanónu a sem míří zaměřovač
+  nose() { const p = this.p, c = Math.cos(p.pitch); return { x: -Math.sin(p.yaw) * c, y: Math.sin(p.pitch), d: Math.cos(p.yaw) * c }; }
+  // cíl pro raketu (kanón se nenavádí) a kontrola, zda má kanón něco v ráně
   aim() {
-    const p = this.p; let best = null, bs = 1; for (const e of this.ents) { if (e.gone || !e.hp) continue; const f = e.d - p.d; if (f < 35 || f > 820) continue; const dx = Math.abs(e.x - p.x - (p.vx - riverSlope(p.d) * p.sp * 0.82) * 0.05) / f, dy = Math.abs(e.y - p.y) / f, lim = 0.085 + 7 / f; const s = dx / lim + dy / (0.2 + 10 / f) * 0.5 + f / 2600 + (e.t === 'mine' ? 0.25 : 0); if (dx < lim && dy < 0.2 + 10 / f && s < bs) { bs = s; best = e; } } this.tgt = best;
+    const p = this.p, n = this.nose(); let best = null, bs = 1; this.hot = false;
+    for (const e of this.ents) {
+      if (e.gone || !e.hp) continue; const f = e.d - p.d; if (f < 30 || f > 900) continue;
+      const T = f / (MUZZLE * n.d), hx = Math.abs(p.x + n.x * MUZZLE * T - e.x - (e.wx || 0) * T), hy = Math.abs(p.y + n.y * MUZZLE * T - e.y - (e.wy || 0) * T); if (f < 650 && hx < e.r + 2 && hy < e.r + 2.5) this.hot = true;
+      if (f < 60 || this.rk.some((r) => r.e === e)) continue; const dx = Math.abs((e.x - p.x) / f - n.x * 0.5) / 0.42, dy = Math.abs((e.y - p.y) / f) / 0.5, s = dx * 0.7 + dy * 0.2 + f / 1800 + (e.t === 'mine' ? 0.4 : 0) - (e === this.tgt ? 0.08 : 0); if (dx < 1 && dy < 1 && s < bs) { bs = s; best = e; }
+    }
+    this.tgt = best;
   }
   gun() {
-    const p = this.p, e = this.tgt; p.cool = 0.072; p.en = Math.max(0, p.en - 0.1); p.side *= -1; const x = p.x + p.side * 1.9, y = p.y - 0.1, d = p.d + 5; let dx = p.vx * 0.05, dy = p.vy * 0.05, dz = 560;
-    if (e) { const T = (e.d - d) / (560 - (e.v || 0)); const ex = e.x + (e.wx || 0) * T, ey = e.y + (e.wy || 0) * T; dx = (ex - x) / T; dy = (ey - y) / T; }
-    this.pb.push({ x, y, d, dx: dx + R(4), dy: dy + R(3), v: dz + 0, t: 0 }); this.fx.gl(x, y, -d - 1, p.vx, p.vy, -p.sp, 0.05, 2.4, 1.2, [2, 4, 5], 0.8); this.snd.play('gun');
+    const p = this.p, n = this.nose(); p.cool = 0.072; p.en = Math.max(0, p.en - 0.1); p.side *= -1; const x = p.x + p.side * 1.9, y = p.y - 0.1, d = p.d + 5;
+    this.pb.push({ x, y, d, dx: n.x * MUZZLE + R(3), dy: n.y * MUZZLE + R(2.5), v: n.d * MUZZLE, t: 0 }); this.fx.gl(x, y, -d - 1, p.vx, p.vy, -p.sp, 0.05, 2.4, 1.2, [2, 4, 5], 0.8); this.snd.play('gun');
   }
   launch() {
-    const p = this.p; if (p.rk <= 0) { this.hud.say('Nemáš rakety, hledej čluny s nádržemi'); return; } p.rk--; this.snd.play('rocket'); let e = this.tgt; if (!e) { let m = 1e9; for (const q of this.ents) if (!q.gone && q.hp && q.d > p.d + 60) { const s = q.d - p.d + (q.t === 'mine' ? 500 : 0) + Math.abs(q.x - p.x); if (s < m && s < 1200) { m = s; e = q; } } }
+    const p = this.p; if (p.rk <= 0) { this.hud.say('Nemáš rakety, hledej čluny s nádržemi'); return; } p.rk--; this.snd.play('rocket'); const e = this.tgt;
     this.addRocket(p.x, p.y - 1, p.d, p.vx + p.side * 16, -6, p.sp + 60, e, false);
   }
   missile(x, y, d) { this.addRocket(x, Math.max(y, height(x, d) + 4), d, 0, 40, -30, null, true); if (this.once('mis', 3)) { this.hud.say('Řízená střela! Stáhni se těsně nad vodu'); this.snd.play('warn'); } }
@@ -208,8 +216,8 @@ export class Game {
   shots(dt) {
     const p = this.p, O = this.O; let n = 0; O.scale.setScalar(1);
     for (const b of this.pb) {
-      b.t += dt; const d0 = b.d; b.x += b.dx * dt; b.y += b.dy * dt; b.d += b.v * dt; if (b.t > 1.5) { b.end = 1; continue; }
-      for (const e of this.ents) { if (e.gone || e.d < d0 - 8 || e.d > b.d + (e.solid || e.r)) continue; if (e.solid) { if (b.y < e.top && Math.abs(b.x - e.x) < e.solid) { b.end = 1; this.fx.spark(b.x, b.y, -e.d + e.solid); break; } } else if (e.hp && Math.abs(b.x - e.x) < e.r + 0.7 && Math.abs(b.y - e.y) < e.r + 0.7) { b.end = 1; this.fx.spark(b.x, b.y, -e.d + 3); this.snd.play('hit'); this.hit(e, 1); break; } else if (e.t === 'dam' && !e.open && b.d > e.d && b.y < 74) { b.end = 1; this.fx.spark(b.x, b.y, -e.d + 9); break; } }
+      b.t += dt; const d0 = b.d, x0 = b.x, y0 = b.y; b.x += b.dx * dt; b.y += b.dy * dt; b.d += b.v * dt; if (b.t > 1.5) { b.end = 1; continue; }
+      for (const e of this.ents) { if (e.gone || e.d < d0 - 8 || e.d > b.d + (e.solid || e.r)) continue; const k = clamp((e.d - d0) / (b.d - d0), 0, 1), hx = lerp(x0, b.x, k), hy = lerp(y0, b.y, k); if (e.solid) { if (hy < e.top && Math.abs(hx - e.x) < e.solid) { b.end = 1; this.fx.spark(b.x, b.y, -e.d + e.solid); break; } } else if (e.hp && Math.abs(hx - e.x) < e.r + 1.5 && Math.abs(hy - e.y) < e.r + 2) { b.end = 1; this.fx.spark(hx, hy, -e.d + 3); this.snd.play('hit'); this.hit(e, 1); break; } else if (e.t === 'dam' && !e.open && b.d > e.d && b.y < 74) { b.end = 1; this.fx.spark(b.x, b.y, -e.d + 9); break; } }
       if (!b.end) for (const r of this.rk) if (r.foe && Math.abs(r.d - b.d) < 14 && Math.hypot(r.x - b.x, r.y - b.y) < 4) { r.end = 1; b.end = 1; this.fx.explode(r.x, r.y, -r.d, 0.9); this.scene.remove(r.o); r.tr.dispose(); this.gain(120, r); break; }
       if (!b.end && b.y < 0) { b.end = 1; for (let i = 0; i < 3; i++) this.fx.sm(b.x, 0.3, -b.d, R(3), 9 + R(4), R(3), 0.55, 1, 3.4, [1.5, 1.5, 1.6], 0.55, { g: 24 }); }
       if (!b.end && height(b.x, b.d) > b.y && b.y > 0) { b.end = 1; this.fx.spark(b.x, b.y, -d0); this.fx.sm(b.x, b.y, -d0, 0, 4, 6, 0.8, 1.5, 6, [0.8, 0.7, 0.6], 0.5); }
@@ -257,7 +265,8 @@ export class Game {
     const p = this.p; let u = Math.sin(this.t * 0.31) * 12, y = demo ? 11 + 8 * Math.sin(this.t * 0.23) : p.en < 60 ? 3 : 20;
     for (const e of this.ents) { const f = e.d - p.d; if (f < 0 || f > 230) continue; if (e.solid && p.y < e.top + 6) { const eu = e.x - riverC(e.d); if (Math.abs(eu - u) < e.solid + 12) u = eu + (eu > 0 ? -1 : 1) * (e.solid + 17); } else if (e.gate) { if (e.t === 'dam') { u = 0; y = e.open ? 25 : 90; } else { u = 0; y = 18; } } else if (e.t === 'mine') y = Math.max(y, 14); else if (e.t === 'boat' || e.t === 'barge') y = Math.max(y, 18); }
     if (this.dam && this.dam.d - p.d < 900 && this.dam.d > p.d) { if (this.dam.d - p.d > 230) { const c = this.ents.find((e) => e.t === 'core' && !e.gone); if (c) { u = c.x - riverC(c.d); y = 30; } } }
-    return { x: clamp((riverC(p.d + 25) + u - p.x) / 14, -1, 1), y: clamp((y - p.y) / 9, -1, 1), fire: !demo, boost: false, rocket: !demo && Math.random() < 0.004 };
+    if (!demo && p.en > 50 && !(this.dam && this.dam.d > p.d && this.dam.d - p.d < 900)) { let m = 420; for (const e of this.ents) { const f = e.d - p.d; if (e.gone || !e.hp || e.t === 'sam' || e.t === 'mine' || f < 110 || f > m) continue; m = f; u = clamp(e.x - riverC(e.d), -45, 45); y = Math.max(e.y, 6); } }
+    return { x: clamp((riverC(p.d + 25) + u - p.x) / 14, -1, 1), y: clamp((y - p.y) / 9, -1, 1), fire: !demo, boost: false, rocket: !demo && !!this.tgt && (this.tgt.t === 'core' ? this.once('botR', 1) : p.rk > 3 && Math.random() < 0.004) };
   }
   finish() { this.score = Math.round(this.score); this.newBest = this.score > this.best; if (this.newBest) { this.best = this.score; localStorage.setItem('pp_best', this.best); } this.hud.over(this); }
 }
