@@ -4,7 +4,7 @@
 
 ## Pravidla
 
-- **Energie** ubývá letem, střelbou a hlavně přídavným spalováním. Doplníš ji letem těsně nad vodou (do 7 m).
+- **Energie** ubývá letem, střelbou a hlavně přídavným spalováním. S prázdnou nádrží letoun zpomalí a klesá, ale střílet může dál. Doplníš ji letem těsně nad vodou (do 7 m).
 - **Prázdná nádrž** neznamená konec: motor zhasne, zbraně mlčí a letoun klesá k hladině, kde se může napít.
 - **Kanón** střílí jen tam, kam míří příď. **Rakety** se navádějí samy na cíl v oranžovém rámečku.
 - **Radar** tě nad 62 m zaměří a pošle řízenou střelu. Ztratí tě, když klesneš pod 17 m, nebo ji můžeš sestřelit.

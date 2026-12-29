@@ -143,7 +143,7 @@ export class Game {
       const seen = p.y > RADAR; this.radar = clamp(this.radar + dt * (seen ? 0.42 : -0.5), 0, 1); if (seen && this.once('radar', 2.4)) { this.snd.play('warn'); this.hud.say('Radar tě vidí, klesni pod 62 m'); }
       if (this.radar >= 1) { this.radar = 0.3; this.missile(riverC(p.d + 560) + (Math.random() < 0.5 ? -1 : 1) * (riverW(p.d) + 20), 14, p.d + 560); }
       if (this.dam && !this.dam.open && !this.dam.passed && this.dam.d - p.d < 900 && this.once('dam', 60)) this.hud.say('Přehrada! Znič modré jádro, nebo ji přeleť');
-      this.aim(); if (inp.fire && !empty && p.cool <= 0) this.gun(); if (inp.rocket) { inp.rocket = false; this.launch(); }
+      this.aim(); if (inp.fire && p.cool <= 0) this.gun(); if (inp.rocket) { inp.rocket = false; this.launch(); }
       const ns = Math.floor((p.d - 260) / STAGE); if (ns > this.stage) { this.stage = ns; this.snd.play('stage'); const n = ns - this.startStage; this.score += 1000 * n; this.hud.title(biomeIndex(ns) === 0 ? 'Dobyl jsi pramen!' : stageName(ns), biomeIndex(ns) === 0 ? 'Řeka začíná znovu a je rychlejší' : BIOMES[biomeIndex(ns)].note); if (ns > this.maxStage) { this.maxStage = ns; localStorage.setItem('pp_stage', Math.min(ns, N - 1)); } }
     }
   }
