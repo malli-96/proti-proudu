@@ -154,25 +154,30 @@ Object.assign(FLORA, { forest: [['broad', 250, 420, 1.05, 1.1, 1], ['bush', 130,
 const TINT = { palm: ['#7f9a3e', '#a8b050'], broad: ['#4d7a2c', '#8a9a3c'], reed: ['#8a9a45', '#c0b060'], bush: ['#5d7a34', '#9a9148'], pine: ['#3f5a30', '#5d6a38'], snowpine: ['#51706a', '#7f9a98'], dead: ['#2a2220', '#4a3a34'] };
 
 export class World {
-  constructor(scene) { this.scene = scene; this.chunks = new Map(); this.veg = 1; this.falls = []; this.treeLayer = []; }
-  reset() { for (const c of this.chunks.values()) this.drop(c); this.chunks.clear(); this.falls.length = 0; }
+  constructor(scene) { this.scene = scene; this.chunks = new Map(); this.veg = 1; this.falls = []; this.treeLayer = []; this.water = []; this.job = null; }
+  reset() { for (const c of this.chunks.values()) this.drop(c); this.chunks.clear(); this.job = null; this.falls = []; this.treeLayer = []; this.water = []; }
   drop(c) {
     this.scene.remove(c.group);
     c.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); else if (o.isMesh) o.geometry.dispose(); });
-    this.falls = this.falls.filter((f) => f.ci !== c.ci); this.treeLayer = this.treeLayer.filter((m) => m.parent !== c.group);
+    this.falls = this.falls.filter((f) => f.ci !== c.ci); this.treeLayer = this.treeLayer.filter((m) => m.parent !== c.group); this.water = this.water.filter((m) => m.parent !== c.group);
   }
-  /** Doplní chybějící bloky; `budget` = kolik jich smí vzniknout najednou. */
-  update(d, budget = 1) {
+  /** Doplní chybějící bloky; `ms` = kolik času na to smí jít v tomto snímku (Infinity = hotovo hned). */
+  update(d, ms = 1.2) {
     const i0 = Math.floor((d - 90) / CH);
     for (const [k, c] of this.chunks) if (k < i0 || k > i0 + AHEAD + 2) { this.drop(c); this.chunks.delete(k); }
-    for (let i = i0; i <= i0 + AHEAD && budget > 0; i++) if (!this.chunks.has(i)) { this.chunks.set(i, this.build(i)); budget--; }
-    return budget;
+    const end = performance.now() + ms;
+    for (let i = i0; i <= i0 + AHEAD; i++) {
+      if (this.chunks.has(i)) continue; if (!this.job || this.job.ci !== i) this.job = { ci: i, run: this.build(i) };
+      for (;;) { const q = this.job.run.next(); if (q.done) { this.chunks.set(i, q.value); this.job = null; break; } if (i > i0 + 8 && performance.now() > end) return; }
+      if (performance.now() > end) return;
+    }
   }
-  build(ci) {
+  /** Generátor jednoho bloku: průběžně se vzdává řízení, aby stavba nezdržela snímek. */
+  *build(ci) {
     const g = new THREE.Group(), d0 = ci * CH, st = CH / ROWS, W = NC, R = ROWS + 3;
     // výšky s okrajovou řadou kvůli hladkým normálám
     const hs = new Float32Array(R * W), xs = new Float32Array(R * W);
-    for (let r = 0; r < R; r++) { const d = d0 + (r - 1) * st, c = riverC(d), w = riverW(d); for (let k = 0; k < W; k++) { const x = c + US[k]; xs[r * W + k] = x; hs[r * W + k] = height(x, d, c, w); } }
+    for (let r = 0; r < R; r++) { const d = d0 + (r - 1) * st, c = riverC(d), w = riverW(d); for (let k = 0; k < W; k++) { const x = c + US[k]; xs[r * W + k] = x; hs[r * W + k] = height(x, d, c, w); } if (r % 3 === 2) yield; }
     const n = (ROWS + 1) * W, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), aG = new Float32Array(n * 3), aR = new Float32Array(n * 3), aT = new Float32Array(n * 3), aP = new Float32Array(n * 4), dep = new Float32Array(n);
     let v = 0;
     for (let r = 0; r <= ROWS; r++) {
@@ -185,6 +190,7 @@ export class World {
         nor[v * 3] = -gx * il; nor[v * 3 + 1] = il; nor[v * 3 + 2] = gd * il;
         cg.toArray(aG, v * 3); cr.toArray(aR, v * 3); ct.toArray(aT, v * 3); aP.set(par, v * 4); dep[v] = -hs[q];
       }
+      if (r % 10 === 9) yield;
     }
     const f = (a, s) => new THREE.BufferAttribute(a, s), P = f(pos, 3);
     const tg = new THREE.BufferGeometry(); tg.setAttribute('position', P); tg.setAttribute('normal', f(nor, 3)); tg.setAttribute('aG', f(aG, 3)); tg.setAttribute('aR', f(aR, 3)); tg.setAttribute('aT', f(aT, 3)); tg.setAttribute('aP', f(aP, 4)); tg.setIndex(INDEX);
@@ -194,12 +200,12 @@ export class World {
     const wp = pos.slice(); for (let i = 1; i < wp.length; i += 3) wp[i] = 0;
     const wg = new THREE.BufferGeometry(); wg.setAttribute('position', f(wp, 3)); wg.setAttribute('aDepth', f(dep, 1)); wg.setIndex(wi);
     const wm = new THREE.Mesh(wg, waterMat); wm.renderOrder = 60; wm.name = 'water'; g.add(wm);
-    g.position.z = -d0;
-    this.scene.add(g);
-    this.flora(g, ci, d0); this.waterfall(g, ci, d0);
+    g.position.z = -d0; yield;
+    yield* this.flora(g, ci, d0); this.waterfall(g, ci, d0); yield;
+    this.scene.add(g); for (const o of g.children) if (o.userData.kind) this.treeLayer.push(o); this.water.push(wm);
     return { ci, group: g };
   }
-  flora(g, ci, d0) {
+  *flora(g, ci, d0) {
     const r = rng(ci * 7919 + 13), b = blendAt(d0 + CH / 2), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), A = new THREE.Color(), B = new THREE.Color();
     const kinds = new Map();
     for (const [bi, w] of [[b.i, 1 - b.t], [b.j, b.t]]) if (w > 0.02) for (const f of FLORA[BIOMES[bi].flora]) { const k = kinds.get(f[0]); const c = f[1] * w * this.veg; if (!k || k.c < c) kinds.set(f[0], { f, c }); }
@@ -212,12 +218,12 @@ export class World {
         const h = height(x, d, cc, w); if (h < f[5] || (kind === 'reed' && h > 1.1)) continue;
         const sl = Math.hypot(height(x + 2, d, cc, w) - h, height(x, d + 2) - h) / 2; if (sl > f[4]) continue;
         const k = f[3] * (0.7 + r() * 0.75); p.set(x, h - 0.25 - sl * 0.8, -(d - d0)); q.setFromEuler(e.set((r() - 0.5) * 0.14, r() * 6.28, (r() - 0.5) * 0.14)); s.set(k, k * (0.85 + r() * 0.35), k);
-        im.setMatrixAt(n, m.compose(p, q, s)); im.setColorAt(n, ZC.copy(A).lerp(B, r()).multiplyScalar(0.8 + r() * 0.4)); n++;
+        im.setMatrixAt(n, m.compose(p, q, s)); im.setColorAt(n, ZC.copy(A).lerp(B, r()).multiplyScalar(0.8 + r() * 0.4)); if (++n % 24 === 0) yield;
       }
       im.count = n; if (!n) { im.dispose(); continue; }
-      im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); g.add(im); this.treeLayer.push(im);
+      im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); im.userData.kind = kind; g.add(im);
     }
-    // balvany u břehu
+    yield; // balvany u břehu
     const bi = b.t > 0.5 ? b.j : b.i, cnt = [6, 26, 14, 26, 34, 5, 12, 18][BIOMES[bi].k], im = new THREE.InstancedMesh(rockGeometry(), rockMat(bi), cnt);
     for (let i = 0; i < cnt; i++) {
       const d = d0 + r() * CH, x = riverC(d) + (r() < 0.5 ? -1 : 1) * (riverW(d) - 5 + Math.pow(r(), 2) * 70), h = height(x, d), k = 0.8 + Math.pow(r(), 3) * 5.5;

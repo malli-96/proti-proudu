@@ -34,7 +34,8 @@
   <h1>Proti <br>proudu</h1>
   <p class="lead">Tvůj letoun pije z řeky. Nízko nad hladinou nabíráš energii, nad 62 metry tě uvidí radar. Probij se dvaceti krajinami až k prameni.</p>
   <button id="start" class="go">Vzlétnout</button>
-  <div id="stagesWrap" hidden><p>Začít v krajině <b id="stName"></b></p><div id="stages"></div></div>
+  <div id="stagesWrap" hidden><p>Začít v krajině <b id="stName"></b></p><div id="stages" class="seg"></div></div>
+  <div id="diffWrap"><p>Obtížnost <span id="dfNote"></span></p><div id="diffs" class="seg" role="group" aria-label="Obtížnost"></div></div>
   <p id="best"></p>
   <div class="help">
     <dl class="padh gp"><dt>Levá páčka</dt><dd>řízení, přitažením stoupáš</dd><dt>A / RT</dt><dd>kanón ve směru letu</dd><dt>X / RB</dt><dd>naváděná raketa</dd><dt>B / LT</dt><dd>přídavné spalování</dd><dt>Start</dt><dd>pauza</dd></dl>
@@ -43,11 +44,11 @@
     <dl class="desk"><dt>Myš / šipky / WASD</dt><dd>řízení a výška</dd><dt>Levé tlačítko / mezerník</dt><dd>kanón ve směru letu</dd><dt>Pravé tlačítko / X</dt><dd>naváděná raketa</dd><dt>Shift</dt><dd>přídavné spalování</dd><dt>P / M</dt><dd>pauza / zvuk</dd></dl>
     <dl class="mob"><dt>Tažení prstem</dt><dd>řízení a výška</dd><dt>Kanón</dt><dd>střílí sám ve směru letu</dd><dt>Tlačítka vpravo</dt><dd>raketa a plyn</dd></dl>
   </div>
-  <div class="opts"><label>Kvalita <select id="q"><option value="low">Nízká</option><option value="medium">Střední</option><option value="high">Vysoká</option></select></label><label><input type="checkbox" id="inv"> Obrátit výšku</label><label class="sens">Citlivost myši <input type="range" data-sens="mouse" min="0.4" max="2" step="0.1"></label><label class="psens">Citlivost ovladače <input type="range" data-sens="pad" min="0.4" max="2" step="0.1"></label><button id="snd">Zvuk zapnutý</button><button id="fs">Celá obrazovka</button></div>
+  <div class="opts"><label>Kvalita <select id="q"><option value="low">Nízká</option><option value="medium">Střední</option><option value="high">Vysoká</option><option value="ultra">Nejvyšší</option></select></label><label><input type="checkbox" id="inv"> Obrátit výšku</label><label class="sens">Citlivost myši <input type="range" data-sens="mouse" min="0.4" max="2" step="0.1"></label><label class="psens">Citlivost ovladače <input type="range" data-sens="pad" min="0.4" max="2" step="0.1"></label><button id="snd">Zvuk zapnutý</button><button id="fs">Celá obrazovka</button></div>
 </main>
 
 <section id="pause" class="ui mid"><h2>Pauza</h2><button id="resume" class="go">Pokračovat</button><div class="opts"><label class="sens">Citlivost myši <input type="range" data-sens="mouse" min="0.4" max="2" step="0.1"></label><label class="psens">Citlivost ovladače <input type="range" data-sens="pad" min="0.4" max="2" step="0.1"></label></div><button id="quit" class="alt">Zpět do nabídky</button></section>
-<section id="over" class="ui mid"><p id="ovWhy"></p><h2 id="ovScore">0</h2><p id="ovBest"></p><dl><div><dt>Uletěno</dt><dd id="ovKm"></dd></div><div><dt>Zásahů</dt><dd id="ovKills"></dd></div><div><dt>Krajina</dt><dd id="ovStage"></dd></div></dl><button id="again" class="go">Letět znovu</button><button id="toMenu" class="alt">Zpět do nabídky</button></section>
+<section id="over" class="ui mid"><p id="ovWhy"></p><h2 id="ovScore">0</h2><p id="ovBest"></p><dl><div><dt>Uletěno</dt><dd id="ovKm"></dd></div><div><dt>Zásahů</dt><dd id="ovKills"></dd></div><div><dt>Krajina</dt><dd id="ovStage"></dd></div><div><dt>Obtížnost</dt><dd id="ovDiff"></dd></div></dl><button id="again" class="go">Letět znovu</button><button id="toMenu" class="alt">Zpět do nabídky</button></section>
 <section id="nogl" class="ui mid"><h2>Chybí WebGL</h2><p>Prohlížeč nedokáže spustit 3D grafiku. Zapni hardwarovou akceleraci, nebo zkus aktuální Chrome, Edge či Firefox.</p></section>
 <div id="load"><span>Plním řeku…</span></div>
 <script type="module" src="src/main.js"></script>

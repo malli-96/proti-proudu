@@ -53,7 +53,7 @@ export class Ribbon {
     g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('aA', new THREE.BufferAttribute(this.a, 1)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(ix);
     this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...U, c: { value: new THREE.Color(color) } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending,
       vertexShader: 'attribute float aA; varying float A; varying vec2 vU; varying vec3 vW; void main(){ A=aA; vU=uv; vW=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }',
-      fragmentShader: `varying float A; varying vec2 vU; varying vec3 vW; uniform vec3 c; uniform sampler2D uNoise; ${FOG_GLSL} void main(){ float e=1.-abs(vU.x*2.-1.); ${flat ? 'float n=texture2D(uNoise,vW.xz*.09).b*.6+texture2D(uNoise,vW.xz*.31).b*.5; float a=A*smoothstep(0.,.25,e)*smoothstep(.38,.8,n+A*.35-.15*e);' : 'float a=A*e*e;'} gl_FragColor=vec4(c*(uSunCol*.12+uFogCol*.6+.15),a*(1.-fogAmount(vW))); }` }));
+      fragmentShader: `varying float A; varying vec2 vU; varying vec3 vW; uniform vec3 c; uniform sampler2D uNoise; ${FOG_GLSL} void main(){ float e=1.-abs(vU.x*2.-1.); ${flat ? 'float n=texture2D(uNoise,vW.xz*.09).b*.6+texture2D(uNoise,vW.xz*.31).b*.5; float a=A*smoothstep(0.,.9,e)*smoothstep(.40,.88,n+A*.16)*.85;' : 'float a=A*e*e;'} gl_FragColor=vec4(c*(uSunCol*.12+uFogCol*.6+.15),a*(1.-fogAmount(vW))); }` }));
     this.m.frustumCulled = false; this.m.renderOrder = order; scene.add(this.m);
   }
   push(x, y, z, a = 1) { this.pts.unshift({ x, y, z, a, t: 0 }); if (this.pts.length > this.n) this.pts.pop(); }
@@ -63,7 +63,7 @@ export class Ribbon {
     for (let i = 0; i < n; i++) {
       const p = q[i], b = q[Math.min(n - 1, i + 1)], a = q[Math.max(0, i - 1)]; D.set(a.x - b.x, a.y - b.y, a.z - b.z);
       if (this.flat) S.set(-D.z, 0, D.x); else S.set(cam.x - p.x, cam.y - p.y, cam.z - p.z).cross(D); S.normalize().multiplyScalar(this.width * 0.5 + this.grow * p.t);
-      P[i * 6] = p.x - S.x; P[i * 6 + 1] = p.y - S.y; P[i * 6 + 2] = p.z - S.z; P[i * 6 + 3] = p.x + S.x; P[i * 6 + 4] = p.y + S.y; P[i * 6 + 5] = p.z + S.z; this.a[i * 2] = this.a[i * 2 + 1] = this.alpha * p.a * (1 - p.t / life);
+      P[i * 6] = p.x - S.x; P[i * 6 + 1] = p.y - S.y; P[i * 6 + 2] = p.z - S.z; P[i * 6 + 3] = p.x + S.x; P[i * 6 + 4] = p.y + S.y; P[i * 6 + 5] = p.z + S.z; this.a[i * 2] = this.a[i * 2 + 1] = this.alpha * p.a * (1 - p.t / life) * (this.flat ? Math.min(1, p.t * 7) : 1);
     }
     this.m.geometry.setDrawRange(0, Math.max(0, n - 1) * 6); this.m.geometry.attributes.position.needsUpdate = true; this.m.geometry.attributes.aA.needsUpdate = true;
   }

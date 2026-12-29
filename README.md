@@ -14,6 +14,8 @@
 
 Dvacet úrovní od Delty za úsvitu po Pramen v ohni: osm druhů terénu, každá úroveň má vlastní světlo, počasí, šířku a zákruty řeky i skladbu nepřátel. Obtížnost roste postupně, po dvacáté úrovni začíná řeka znovu a rychleji. Úrovně popisuje tabulka `BIOMES` v `src/biomes.js`. V krajině, do které jsi už doletěl, můžeš příště začít.
 
+**Obtížnost** (Klidná, Normální, Těžká, Nelítostná) se volí v nabídce. Čím vyšší, tím víc protivníků a tím častěji střílejí, ale tím víc bodů. Hodnoty jsou v tabulce `DIFF` v `src/game.js`.
+
 ## Ovládání
 
 | Akce | Klávesnice a myš | Gamepad | Dotyk |
@@ -25,6 +27,14 @@ Dvacet úrovní od Delty za úsvitu po Pramen v ohni: osm druhů terénu, každ�
 | Pauza / zvuk | P / M | Start | tlačítko vpravo nahoře |
 
 Myš řídí svým pohybem, ne polohou kurzoru: když se zastaví, letoun se srovná. Připojený gamepad nebo joystick myš za letu vypne (prohlížeč ho ohlásí až po stisku tlačítka). U joysticku je kanón na spoušti, raketa na druhém přídavné spalování na třetím a pauza na šestém (u větších na desátém) tlačítku. Přitažením páčky letoun stoupá, volba Obrátit výšku to otočí. Citlivost ovladače i myši se nastavuje v nabídce a v pauze.
+
+## Plynulost
+
+Hra míří na 60 snímků za sekundu. Když je zařízení nestíhá, plynule sníží vnitřní rozlišení scény a doostří ho, nabídky a ukazatele zůstávají ostré (`src/perf.js`). Kvalitu lze nastavit i ručně, stupeň Nejvyšší je pro silné samostatné grafiky.
+
+- Zrcadlení krajiny ve vodě a stíny se počítají střídavě, každé v jednom ze dvou snímků. Letoun má vlastní odraz v každém snímku.
+- Mraky a polární záře vznikají v polovičním rozlišení, slunce a hvězdy v plném.
+- Vzdálené stromy mají méně listů, krajina se staví po malých kouscích a shadery se překládají už při načítání.
 
 ## Spuštění
 

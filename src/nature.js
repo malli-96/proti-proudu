@@ -58,29 +58,30 @@ function blob(b, r, cx, cy, cz, rx, ry, n, size, base = 0) {
     b.quad(p.clone().sub(X).sub(Y), p.clone().add(X).sub(Y), p.clone().add(X).add(Y), p.clone().sub(X).add(Y), UV.leaf, nor, col);
   }
 }
-export function treeGeometry(kind) {
-  if (cache[kind]) return cache[kind];
+/** `far` = podoba do dálky: méně a větších listů, stejný obrys. */
+export function treeGeometry(kind, far = false) {
+  const key = kind + (far ? '-' : ''); if (cache[key]) return cache[key]; const few = (n) => (far ? Math.ceil(n * 0.42) : n), big = far ? 1.4 : 1, seg = far ? 3 : 5;
   const b = new B(), r = rng(kind.length * 991 + kind.charCodeAt(0));
   const bark = [0.42, 0.33, 0.26];
-  if (kind === 'broad') { b.trunk([V(0, -1, 0), V(0.2, 3, 0.1), V(0, 7, 0)], 0.55, 0.25, bark, 5); blob(b, r, 0, 8.6, 0, 3.9, 3.1, 24, 1.9); blob(b, r, 2.4, 6.6, 1.1, 2.4, 1.9, 9, 1.6); blob(b, r, -2.1, 7, -1.5, 2.5, 2, 9, 1.6); }
-  else if (kind === 'bush') blob(b, r, 0, 1.1, 0, 2, 1.5, 13, 1.25);
-  else if (kind === 'reed') for (let i = 0; i < 4; i++) { const a = r() * 3.14, X = V(Math.cos(a) * 1.7, 0, Math.sin(a) * 1.7), o = V((r() - 0.5) * 2.4, 0, (r() - 0.5) * 2.4), U = V(0, 2.6 + r(), 0), k = 0.8 + r() * 0.4; b.quad(o.clone().sub(X), o.clone().add(X), o.clone().add(X).add(U), o.clone().sub(X).add(U), UV.reed, V(0, 1, 0), (v) => { const h = k * (0.35 + 0.25 * Math.max(0, v.y)); return [h, h, h * 0.8]; }); }
+  if (kind === 'broad') { b.trunk([V(0, -1, 0), V(0.2, 3, 0.1), V(0, 7, 0)], 0.55, 0.25, bark, seg); blob(b, r, 0, 8.6, 0, 3.9, 3.1, few(24), 1.9 * big); blob(b, r, 2.4, 6.6, 1.1, 2.4, 1.9, few(9), 1.6 * big); blob(b, r, -2.1, 7, -1.5, 2.5, 2, few(9), 1.6 * big); }
+  else if (kind === 'bush') blob(b, r, 0, 1.1, 0, 2, 1.5, few(13), 1.25 * big);
+  else if (kind === 'reed') for (let i = 0; i < (far ? 2 : 4); i++) { const a = r() * 3.14, X = V(Math.cos(a) * 1.7, 0, Math.sin(a) * 1.7), o = V((r() - 0.5) * 2.4, 0, (r() - 0.5) * 2.4), U = V(0, 2.6 + r(), 0), k = 0.8 + r() * 0.4; b.quad(o.clone().sub(X), o.clone().add(X), o.clone().add(X).add(U), o.clone().sub(X).add(U), UV.reed, V(0, 1, 0), (v) => { const h = k * (0.35 + 0.25 * Math.max(0, v.y)); return [h, h, h * 0.8]; }); }
   else if (kind === 'palm') {
-    const T = V(1.6, 9, 0.5); b.trunk([V(0, -1, 0), V(0.25, 3, 0.1), V(0.8, 6, 0.25), T], 0.42, 0.24, [0.55, 0.45, 0.34], 5);
-    for (let i = 0; i < 13; i++) {
-      const a = (i / 13) * 6.283 + r() * 0.4, D = V(Math.cos(a), 0, Math.sin(a)), S = V(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(1.15), up = 0.35 + r() * 0.75; let p = T.clone(), an = up; const N = 4, L = 1.35 + r() * 0.3, [u0, v0, u1, v1] = UV.palm;
+    const T = V(1.6, 9, 0.5); b.trunk([V(0, -1, 0), V(0.25, 3, 0.1), V(0.8, 6, 0.25), T], 0.42, 0.24, [0.55, 0.45, 0.34], seg); const NF = far ? 8 : 13;
+    for (let i = 0; i < NF; i++) {
+      const a = (i / NF) * 6.283 + r() * 0.4, D = V(Math.cos(a), 0, Math.sin(a)), S = V(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(far ? 1.5 : 1.15), up = 0.35 + r() * 0.75; let p = T.clone(), an = up; const N = 4, L = 1.35 + r() * 0.3, [u0, v0, u1, v1] = UV.palm;
       for (let k = 0; k < N; k++) { const q = p.clone().add(D.clone().multiplyScalar(Math.cos(an) * L)).add(V(0, Math.sin(an) * L, 0)); const h = 0.62 + 0.12 * k; b.quad(p.clone().sub(S), p.clone().add(S), q.clone().add(S), q.clone().sub(S), [u0, v1 - ((k + 1) / N) * (v1 - v0), u1, v1 - (k / N) * (v1 - v0)], V(D.x * 0.4, 0.9, D.z * 0.4), [h, h, h * 0.85]); p = q; an -= 0.52; }
     }
   } else if (kind === 'dead') {
     b.trunk([V(0, -1, 0), V(0.3, 2.5, 0), V(0, 5.5, 0.4), V(0.5, 8, 0.2)], 0.42, 0.06, bark, 5);
     for (let i = 0; i < 6; i++) { const y = 2.6 + i * 0.8, a = r() * 6.28, l = 2.6 - i * 0.28; b.trunk([V(0.1, y, 0.1), V(Math.cos(a) * l * 0.6, y + l * 0.35, Math.sin(a) * l * 0.6), V(Math.cos(a) * l, y + l * 0.95, Math.sin(a) * l)], 0.14, 0.03, bark, 4); }
   } else { // jehličnany
-    const snow = kind === 'snowpine', HH = 13; b.trunk([V(0, -1, 0), V(0, HH * 0.8, 0)], 0.38, 0.08, bark, 5);
-    const LV = 8;
+    const snow = kind === 'snowpine', HH = 13; b.trunk([V(0, -1, 0), V(0, HH * 0.8, 0)], 0.38, 0.08, bark, seg);
+    const LV = far ? 5 : 8;
     for (let l = 0; l < LV; l++) {
-      const t = l / LV, y = 1.5 + t * (HH - 2.2), R = 3.5 * (1 - t) + 0.55, k = 6 - (l >> 2), o = r() * 6;
+      const t = l / LV, y = 1.5 + t * (HH - 2.2), R = 3.5 * (1 - t) + 0.55, k = far ? 4 : 6 - (l >> 2), o = r() * 6;
       for (let i = 0; i < k; i++) {
-        const a = o + (i / k) * 6.283, D = V(Math.cos(a), 0, Math.sin(a)), S = V(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(R * 0.62), p = V(0, y + 0.7, 0), q = D.clone().multiplyScalar(R).add(V(0, y - R * 0.36, 0));
+        const a = o + (i / k) * 6.283, D = V(Math.cos(a), 0, Math.sin(a)), S = V(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(R * (far ? 0.95 : 0.62)), p = V(0, y + 0.7, 0), q = D.clone().multiplyScalar(R).add(V(0, y - R * 0.36, 0));
         const col = (v) => { const e = Math.hypot(v.x, v.z) / R, h = 0.38 + 0.5 * e, w = snow ? 0.55 * e + 0.35 * t : 0; return [h + w, h + w * 1.08, h * 0.9 + w * 1.2]; };
         b.quad(p.clone().sub(S), p.clone().add(S), q.clone().add(S), q.clone().sub(S), UV.pine, V(D.x * 0.75, 0.66, D.z * 0.75), col);
       }
@@ -88,7 +89,7 @@ export function treeGeometry(kind) {
     b.quad(V(-0.7, HH - 2, 0), V(0.7, HH - 2, 0), V(0.7, HH + 0.6, 0), V(-0.7, HH + 0.6, 0), UV.pine, V(0, 1, 0), [0.8, 0.85, 0.85]);
     b.quad(V(0, HH - 2, -0.7), V(0, HH - 2, 0.7), V(0, HH + 0.6, 0.7), V(0, HH + 0.6, -0.7), UV.pine, V(0, 1, 0), [0.8, 0.85, 0.85]);
   }
-  return (cache[kind] = b.geo());
+  return (cache[key] = b.geo());
 }
 
 /** Zdeformuje geometrii šumem podél normál. */

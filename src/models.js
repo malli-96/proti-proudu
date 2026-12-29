@@ -4,13 +4,14 @@ import { displace } from './nature.js';
 import { rng } from './noise.js';
 
 /* Jeden materiál pro všechny stroje: barva, svit, kov a drsnost jsou uložené ve vrcholech. */
-export const modelMat = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }), {
-  key: 'model', vPars: 'attribute vec3 aM; varying vec3 vM; varying vec3 vLP;', vMain: 'vM=aM; vLP=position;', fPars: 'varying vec3 vM; varying vec3 vLP;',
+const machine = (key, lag) => patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }), {
+  key, lag, vPars: 'attribute vec3 aM; varying vec3 vM; varying vec3 vLP;', vMain: 'vM=aM; vLP=position;', fPars: 'varying vec3 vM; varying vec3 vLP;',
   fColor: `vec2 pl=abs(fract(vLP.xz*vec2(.55,.42)+.5)-.5); float ln=smoothstep(.012,.03,min(pl.x,pl.y)); float pn=texture2D(uNoise,vLP.xz*.09+vLP.y*.05).a;
     float hard=step(.05,vM.y)*(1.-step(.001,vM.x)); diffuseColor.rgb*=mix(1.,(.62+.38*ln)*(.80+.36*pn),hard);`,
   fRough: 'metalnessFactor=vM.y; roughnessFactor=clamp(vM.z+(pn-.5)*.25*hard,.04,1.);', fEmis: 'totalEmissiveRadiance+=vColor.rgb*vM.x;',
 });
-export const glassMat = patch(new THREE.MeshStandardMaterial({ color: '#0a1420', roughness: 0.04, metalness: 0.9, envMapIntensity: 2 }), { key: 'glass' });
+export const modelMat = machine('model', false); const jetMat = machine('jet', true);
+export const glassMat = patch(new THREE.MeshStandardMaterial({ color: '#0a1420', roughness: 0.04, metalness: 0.9, envMapIntensity: 2 }), { key: 'glass', lag: true });
 
 const M4 = new THREE.Matrix4(), QQ = new THREE.Quaternion(), EE = new THREE.Euler(), CC = new THREE.Color();
 /** Sloučí díly do jedné geometrie. Díl: [geometrie, {c,g,m,r,p,ro,s}] */
@@ -137,10 +138,10 @@ export const flameMat = new THREE.ShaderMaterial({
   fragmentShader: 'varying vec3 q; varying vec3 vn; varying vec3 vv; uniform float uK,uTime; void main(){ float t=clamp(q.z,0.,1.); float f=abs(dot(normalize(vn),vv)); float a=pow(1.-t,1.6)*(.25+f*f); float dia=.65+.6*pow(max(0.,.5+.5*sin(t*34.-1.)),4.)*(1.-t); vec3 c=mix(mix(vec3(.55,.85,1.),vec3(1.),.4),mix(vec3(.12,.35,1.),vec3(1.,.42,.10),uK),smoothstep(0.,.55,t)); gl_FragColor=vec4(c*a*dia*(2.4+uK*3.),1.); }',
 });
 export function makeJet() {
-  const g = new THREE.Group(); g.add(mesh(GEO.jet)); g.add(mesh(GEO.canopy, glassMat));
-  const sc = mesh(GEO.scoop); g.add(sc); const fg = new THREE.CylinderGeometry(0.42, 0.42, 1, 18, 14, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
+  const g = new THREE.Group(); g.add(mesh(GEO.jet, jetMat)); g.add(mesh(GEO.canopy, glassMat));
+  const sc = mesh(GEO.scoop, jetMat); g.add(sc); const fg = new THREE.CylinderGeometry(0.42, 0.42, 1, 18, 14, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
   for (const x of [-1.02, 1.02]) { const f = new THREE.Mesh(fg, flameMat); f.position.set(x, 0, 7.05); f.renderOrder = 70; f.frustumCulled = false; g.add(f); }
-  g.userData.scoop = sc; return g;
+  g.userData.scoop = sc; g.traverse((o) => o.layers.set(1)); return g; // vlastní vrstva kvůli odrazu ve vodě
 }
 
 /* Sopka na obzoru poslední etapy */

@@ -5,7 +5,7 @@ import { n2 } from './noise.js';
 export const U = {
   uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 0.3, -1) }, uSunCol: { value: new THREE.Color() },
   uFogCol: { value: new THREE.Color() }, uFogSun: { value: new THREE.Color() }, uFogP: { value: new THREE.Vector2(0.001, 0.01) },
-  uNoise: { value: null }, uCheap: { value: 0 },
+  uNoise: { value: null }, uCheap: { value: 0 }, uLag: { value: new THREE.Vector3() },
 };
 
 function noiseTexture(S = 512) {
@@ -52,7 +52,7 @@ vec3 applyFog(vec3 c, vec3 wp){ return mix(c, fogColor3(normalize(wp-cameraPosit
 
 /**
  * Přidá standardnímu materiálu společnou mlhu a vlastní kusy GLSL.
- * opt: key, vPars, vMain, fPars, fColor, fRough, fNormal, fEmis, fEnd, noFlip
+ * opt: lag (materiál letounu, který se hýbe s kamerou), key, vPars, vMain, fPars, fColor, fRough, fNormal, fEmis, fEnd, noFlip
  */
 export function patch(mat, opt = {}) {
   mat.onBeforeCompile = (s) => {
@@ -65,6 +65,7 @@ export function patch(mat, opt = {}) {
           wp_=instanceMatrix*wp_; wn_=mat3(instanceMatrix)*wn_;
         #endif
         vWPos=(modelMatrix*wp_).xyz; vWNor=normalize(mat3(modelMatrix)*wn_); }`);
+    if (opt.lag) s.vertexShader = 'uniform vec3 uLag;\n' + s.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#ifdef USE_SHADOWMAP\n worldPosition.xyz+=uLag;\n#endif');
     let f = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vWPos; varying vec3 vWNor; uniform float uTime; uniform sampler2D uNoise;\n${FOG_GLSL}\n${opt.fPars || ''}`)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${opt.fEnd || ''}\ngl_FragColor.rgb=applyFog(gl_FragColor.rgb,vWPos);`);
