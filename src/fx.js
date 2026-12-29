@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { BIOMES } from './biomes.js';
 import { U, FOG_GLSL } from './shared.js';
 import { rng } from './noise.js';
 
@@ -107,7 +108,7 @@ export class FX {
     let n = 0; const o = this.o; this.dl = this.dl.filter((d) => (d.t += dt) < 2.6 && d.y > -2); if (this.dl.length > 160) this.dl.splice(0, this.dl.length - 160);
     for (const d of this.dl) { d.vy -= 30 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; d.a += d.w * dt; d.b += d.w * 0.7 * dt; o.position.set(d.x, d.y, d.z); o.rotation.set(d.a, d.b, 0); o.scale.setScalar(d.s); o.updateMatrix(); this.deb.setMatrixAt(n++, o.matrix); }
     this.deb.count = n; this.deb.instanceMatrix.needsUpdate = true;
-    const u = this.amb.material.uniforms, B = look.t > 0.5 ? look.j : look.i; u.uB.value = B; u.uA.value = Math.min(1, Math.abs(look.t - 0.5) * 3) * (look.i === look.j ? 1 : 1);
+    const u = this.amb.material.uniforms, B = BIOMES[look.t > 0.5 ? look.j : look.i].ptype; u.uB.value = B; u.uA.value = Math.min(1, Math.abs(look.t - 0.5) * 3) * (look.i === look.j ? 1 : 1);
   }
   clear() { this.smoke.list.length = this.glow.list.length = 0; this.dl.length = 0; }
 }

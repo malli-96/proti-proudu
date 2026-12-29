@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { rng, clamp, lerp, ss } from './noise.js';
-import { BIOMES, STAGE, RADAR, biomeIndex, blendAt } from './biomes.js';
+import { BIOMES, STAGE, RADAR, N, biomeIndex, blendAt, hard } from './biomes.js';
 import { riverC, riverW, riverSlope, height, shoreDist, rockMat, fallMat } from './world.js';
 import { GEO, mesh, makeHeli, makeJet, makeVolcano, flameMat } from './models.js';
 import { Ribbon } from './fx.js';
 
 const R = (a = 1) => (Math.random() - 0.5) * 2 * a;
 const TOP = 112, SEE = 1500, GAP = 28, MUZZLE = 620;
-const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
-export const stageName = (s) => `${ROMAN[biomeIndex(s)]}. ${BIOMES[biomeIndex(s)].name}`;
+const DRIFT = 0.9, ICE = BIOMES.findIndex((b) => b.k === 3); // jak ochotně letoun sám sleduje zákruty; kámen pro kry
+export const stageName = (s) => `${biomeIndex(s) + 1}. ${BIOMES[biomeIndex(s)].name}`;
 
 export class Game {
   constructor(scene, fx, birds, snd, hud) {
@@ -25,8 +25,8 @@ export class Game {
   reset(stage, play) {
     for (const e of this.ents) this.kill(e); this.ents = []; this.pb.length = this.eb.length = 0; for (const r of this.rk) { this.scene.remove(r.o); r.tr.dispose(); } this.rk = [];
     const d = stage * STAGE + (stage ? 420 : 60);
-    this.p = { d, x: riverC(d), y: 20, vx: 0, vy: 0, sp: 88, hull: 100, en: 100, rk: 6, inv: 2, flow: 0, bank: 0, pitch: 0, yaw: 0, boost: 0, cool: 0, side: 1, skim: 0, hurt: 0, dead: 0, wet: 0 };
-    this.score = 0; this.kills = 0; this.radar = 0; this.stage = stage; this.gen = stage; this.queue = []; this.startStage = stage; this.t = 0; this.dam = null; this.heliT = 0; this.warnT = 0; this.lowT = 0; this.tgt = null; this.told = {};
+    this.p = { d, x: riverC(d), y: 20, vx: 0, vy: 0, sx: 0, sp: 70, hull: 100, en: 100, rk: 6, inv: 2, flow: 0, bank: 0, pitch: 0, yaw: 0, boost: 0, cool: 0, side: 1, skim: 0, hurt: 0, dead: 0, wet: 0 };
+    this.score = 0; this.kills = 0; this.radar = 0; this.stage = stage; this.gen = stage; this.queue = []; this.startStage = stage; this.t = 0; this.dam = null; this.heliT = this.foeT = 0; this.warnT = 0; this.lowT = 0; this.tgt = null; this.told = {};
     if (play) { this.generate(stage, d + 500); this.gen = stage + 1; this.hud.title(stageName(stage), BIOMES[biomeIndex(stage)].note); }
     this.trL.clear(); this.trR.clear(); this.wake.clear(); this.fx.clear(); this.cam.x = this.p.x; this.cam.y = 26; this.cam.z = -d + 20; this.jet.visible = true;
   }
@@ -35,14 +35,8 @@ export class Game {
 
   /* ---------- plán etapy ---------- */
   generate(s, from) {
-    const r = rng((Math.random() * 1e9) | 0), b = biomeIndex(s), end = (s + 1) * STAGE, D = Math.min(1, s / 9), q = this.queue; let d = Math.max(from, s * STAGE + 420), last = '';
-    const bag = [
-      ['boats', 'boats', 'helis', 'barge', 'mines', 'bridge', 'boats', 'helis'],
-      ['arch', 'boats', 'helis', 'sam', 'barge', 'arch', 'jets', 'rocks', 'mines'],
-      ['rocks', 'helis', 'rocks', 'barge', 'boats', 'jets', 'arch', 'mines', 'sam'],
-      ['bergs', 'boats', 'jets', 'bergs', 'barge', 'arch', 'helis', 'sam', 'mines'],
-      ['jets', 'arch', 'helis', 'rocks', 'sam', 'barge', 'boats', 'mines', 'jets'],
-    ][b];
+    const r = rng((Math.random() * 1e9) | 0), b = biomeIndex(s), end = (s + 1) * STAGE, D = hard(s), q = this.queue; let d = Math.max(from, s * STAGE + 420), last = '';
+    const bag = BIOMES[b].bag;
     const add = (t, dd, u, o = {}) => q.push({ t, d: dd, u, ...o });
     while (d < end - 760) {
       let t; do t = bag[(r() * bag.length) | 0]; while (t === last); last = t; const w = riverW(d) - 14, sg = r() < 0.5 ? -1 : 1;
@@ -61,15 +55,15 @@ export class Game {
   }
   spawn(q) {
     const c = riverC(q.d), w = riverW(q.d), b = blendAt(q.d), bi = b.t > 0.5 ? b.j : b.i, s = Math.floor(q.d / STAGE); let o, e = { t: q.t, d: q.d, x: c + q.u, y: 0, r: 3, ph: Math.random() * 6.28, cd: 0.8 + Math.random() * 1.5, sc: 0 };
-    const hp = 1 + Math.min(1.2, s * 0.12);
-    if (q.t === 'boat') { o = mesh(GEO.boat); Object.assign(e, { hp: 5 * hp, r: 5.5, sc: 150, y: 2.2, oy: -2.2, v: 8 }); }
+    const hp = 1 + hard(s);
+    if (q.t === 'boat') { o = mesh(GEO.boat); Object.assign(e, { hp: 5 * hp, r: 5.5, sc: 150, y: 2.2, oy: -2.2, v: 6.5 }); }
     else if (q.t === 'barge') { o = mesh(GEO.barge); Object.assign(e, { hp: 8 * hp, r: 8, sc: 120, y: 2.4, oy: -2.4, v: 3, gift: q.gift }); }
-    else if (q.t === 'heli') { o = makeHeli(); Object.assign(e, { hp: 4 * hp, r: 4.5, sc: 200, y: q.y, y0: q.y, x0: q.u, v: 26 }); }
-    else if (q.t === 'foe') { o = mesh(GEO.foe); Object.assign(e, { hp: 3 * hp, r: 4.5, sc: 300, y: q.y, y0: q.y, x0: q.u, v: -62, cd: 0.4 }); }
+    else if (q.t === 'heli') { o = makeHeli(); Object.assign(e, { hp: 4 * hp, r: 4.5, sc: 200, y: q.y, y0: q.y, x0: q.u, v: 20 }); }
+    else if (q.t === 'foe') { o = mesh(GEO.foe); Object.assign(e, { hp: 3 * hp, r: 4.5, sc: 300, y: q.y, y0: q.y, x0: q.u, v: -42, cd: 0.8 }); }
     else if (q.t === 'mine') { o = mesh(GEO.mine); Object.assign(e, { hp: 1, r: 2.6, sc: 40, y: 0.7 }); }
     else if (q.t === 'sam') { const h = Math.max(2, height(e.x, q.d)); o = mesh(GEO.sam); Object.assign(e, { hp: 6 * hp, r: 6, sc: 250, y: h + 3, oy: -2.4, cd: 1.6 }); }
     else if (q.t === 'rock') { o = mesh(GEO.rock[(Math.random() * 3) | 0], rockMat(bi)); o.rotation.y = Math.random() * 6; o.scale.set(q.k, q.k * (0.9 + Math.random() * 0.35), q.k); Object.assign(e, { solid: 11.5 * q.k, top: 58 * o.scale.y, r: 0 }); }
-    else if (q.t === 'berg') { o = mesh(GEO.berg[(Math.random() * 3) | 0], rockMat(3)); o.rotation.y = Math.random() * 6; o.scale.setScalar(q.k); Object.assign(e, { solid: 8.5 * q.k, top: 5.6 * q.k, r: 0 }); }
+    else if (q.t === 'berg') { o = mesh(GEO.berg[(Math.random() * 3) | 0], rockMat(ICE)); o.rotation.y = Math.random() * 6; o.scale.setScalar(q.k); Object.assign(e, { solid: 8.5 * q.k, top: 5.6 * q.k, r: 0 }); }
     else if (q.t === 'arch') { o = mesh(GEO.arch[(Math.random() * 2) | 0], rockMat(bi)); const k = (w + 10) / 66; o.scale.set(k, 1, 1); Object.assign(e, { gate: 1, k, y: -2 }); }
     else if (q.t === 'bridge') { o = mesh(GEO.bridge); Object.assign(e, { gate: 1 }); }
     else if (q.t === 'gift') { o = mesh(q.k === 'H' ? GEO.crateH : GEO.crateR, undefined, false); Object.assign(e, { gift: q.k, y: 9 }); }
@@ -78,8 +72,8 @@ export class Game {
       for (const x of [-41, 41]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(9, 62), fallMat); const uv = f.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, (1 - uv.getY(i)) * 62); f.position.set(x, 29, 14); f.renderOrder = 61; o.add(f); }
       Object.assign(e, { gate: 1, cores: 1, x: c }); this.dam = e;
       let k; do k = (Math.random() * 9) | 0; while (k === this.slot); this.slot = k; // jedno jádro, pokaždé v jiném poli hráze
-      this.put({ t: 'core', d: q.d - 9, x: c + ((k % 3) - 1) * 18, y: [15, 30, 47][(k / 3) | 0], r: 5.6, hp: 14 + Math.min(8, s), sc: 500, ph: 0, dam: e }, mesh(GEO.core));
-      for (const u of s ? [-34, 34] : []) this.put({ t: 'turret', d: q.d - 3, x: c + u, y: 77, oy: -1, r: 4, hp: 6, sc: 200, cd: 1 + Math.random(), ph: 0 }, mesh(GEO.turret));
+      this.put({ t: 'core', d: q.d - 9, x: c + ((k % 3) - 1) * 18, y: [15, 30, 47][(k / 3) | 0], r: 5.6, hp: 14 + 8 * hard(s), sc: 500, ph: 0, dam: e }, mesh(GEO.core));
+      for (const u of s > 2 ? [-34, 34] : []) this.put({ t: 'turret', d: q.d - 3, x: c + u, y: 77, oy: -1, r: 4, hp: 6, sc: 200, cd: 1 + Math.random(), ph: 0 }, mesh(GEO.turret));
     }
     this.put(e, o);
   }
@@ -120,29 +114,29 @@ export class Game {
   fly(dt, inp, demo) {
     const p = this.p, s = this.stage, sl = riverSlope(p.d), empty = p.en <= 0 && !demo; p.inv = Math.max(0, p.inv - dt); p.cool -= dt;
     const bst = inp.boost && !empty && p.en > 2 ? 1 : 0; p.boost += (bst - p.boost) * Math.min(1, dt * 4);
-    const base = demo ? 62 : Math.min(116, 86 + s * 3.2); p.sp += ((empty ? 58 : base * (1 + 0.55 * p.boost)) - p.sp) * Math.min(1, dt * 1.6);
-    const tx = inp.x * (56 + p.sp * 0.1) + sl * p.sp * 0.82; let ty = inp.y * 40; if (empty && p.y > 5) ty = Math.min(ty, -13);
+    const base = demo ? 56 : 69 + 21 * hard(s) + 5 * Math.min(3, Math.floor(s / N)); p.sp += ((empty ? 50 : base * (1 + 0.55 * p.boost)) - p.sp) * Math.min(1, dt * 1.6);
+    const tx = inp.x * (36 + p.sp * 0.1); let ty = inp.y * 26; if (empty && p.y > 5) ty = Math.min(ty, -13);
     if (p.y > TOP - 12) ty = Math.min(ty, (TOP - p.y) * 2); if (p.y < 12 && ty < 0) ty = Math.max(ty, -(p.y - 2.2) * 4.2);
-    p.vx += (tx - p.vx) * Math.min(1, dt * 5.2); p.vy += (ty - p.vy) * Math.min(1, dt * 5.5);
+    p.sx += (tx - p.sx) * Math.min(1, dt * 3); p.vx = p.sx + sl * p.sp * DRIFT; p.vy += (ty - p.vy) * Math.min(1, dt * 3.4);
     p.x += p.vx * dt; p.y = Math.max(2.2, p.y + p.vy * dt); p.pd = p.d; p.d += p.sp * dt;
     // okraj letové oblasti
     const c = riverC(p.d), u = p.x - c, lim = riverW(p.d) + 34; if (Math.abs(u) > lim) { p.x -= (u - Math.sign(u) * lim) * Math.min(1, dt * 4); if (!demo && this.once('edge', 9)) this.hud.say('Drž se řeky'); }
     // terén
     if (height(p.x, p.d) > p.y - 1.3) {
-      for (let i = 0; i < 40 && height(p.x, p.d) > p.y - 1.6; i++) p.x += (c - p.x > 0 ? 1 : -1) * 2; p.vx = Math.sign(c - p.x) * 46; p.vy = Math.max(p.vy, 9);
+      for (let i = 0; i < 40 && height(p.x, p.d) > p.y - 1.6; i++) p.x += (c - p.x > 0 ? 1 : -1) * 2; p.sx = p.vx = Math.sign(c - p.x) * 34; p.vy = Math.max(p.vy, 9);
       if (!demo) { if (p.inv <= 0) for (let i = 0; i < 4; i++) this.fx.spark(p.x + R(4), p.y, -p.d); this.hurt(24, 'Náraz do břehu'); }
     }
     // energie z vody
     p.skim = p.y < 7 && shoreDist(p.x, p.d) < 0 ? 1 - ss(3.4, 7, p.y) : 0;
     if (!demo) {
-      p.en = clamp(p.en - dt * (1.9 + 5.2 * p.boost) + p.skim * dt * 30, 0, 100); p.flow = Math.max(0, p.flow - dt * (3.2 + p.flow * 0.03) + p.skim * dt * 5.5); this.score += dt * p.sp * 0.1 * this.mult;
+      p.en = clamp(p.en - dt * (1.6 + 4.4 * p.boost) + p.skim * dt * 30, 0, 100); p.flow = Math.max(0, p.flow - dt * (2.6 + p.flow * 0.025) + p.skim * dt * 5.5); this.score += dt * p.sp * 0.1 * this.mult;
       if (empty && this.once('empty', 5)) this.hud.say('Nádrž je prázdná, klesni k hladině'); else if (p.en < 25 && this.once('low', 12)) { this.hud.say('Dochází energie, napij se z řeky'); this.snd.play('warn'); }
       // radar
       const seen = p.y > RADAR; this.radar = clamp(this.radar + dt * (seen ? 0.42 : -0.5), 0, 1); if (seen && this.once('radar', 2.4)) { this.snd.play('warn'); this.hud.say('Radar tě vidí, klesni pod 62 m'); }
       if (this.radar >= 1) { this.radar = 0.3; this.missile(riverC(p.d + 560) + (Math.random() < 0.5 ? -1 : 1) * (riverW(p.d) + 20), 14, p.d + 560); }
       if (this.dam && !this.dam.open && !this.dam.passed && this.dam.d - p.d < 900 && this.once('dam', 60)) this.hud.say('Přehrada! Znič modré jádro, nebo ji přeleť');
       this.aim(); if (inp.fire && !empty && p.cool <= 0) this.gun(); if (inp.rocket) { inp.rocket = false; this.launch(); }
-      const ns = Math.floor((p.d - 260) / STAGE); if (ns > this.stage) { this.stage = ns; this.snd.play('stage'); const n = ns - this.startStage; this.score += 1000 * n; this.hud.title(biomeIndex(ns) === 0 ? 'Pramen dobyt' : stageName(ns), biomeIndex(ns) === 0 ? 'Řeka začíná znovu a je rychlejší' : BIOMES[biomeIndex(ns)].note); if (ns > this.maxStage) { this.maxStage = ns; localStorage.setItem('pp_stage', Math.min(ns, 4)); } }
+      const ns = Math.floor((p.d - 260) / STAGE); if (ns > this.stage) { this.stage = ns; this.snd.play('stage'); const n = ns - this.startStage; this.score += 1000 * n; this.hud.title(biomeIndex(ns) === 0 ? 'Dobyl jsi pramen!' : stageName(ns), biomeIndex(ns) === 0 ? 'Řeka začíná znovu a je rychlejší' : BIOMES[biomeIndex(ns)].note); if (ns > this.maxStage) { this.maxStage = ns; localStorage.setItem('pp_stage', Math.min(ns, N - 1)); } }
     }
   }
   once(k, every) { if ((this.told[k] || -1e9) + every > this.t) return false; this.told[k] = this.t; return true; }
@@ -171,7 +165,7 @@ export class Game {
   rockets(dt) {
     const p = this.p;
     for (const r of this.rk) {
-      r.t += dt; const sp = r.foe ? 165 : Math.min(330, 150 + r.t * 260); let tx, ty, td;
+      r.t += dt; const sp = r.foe ? 135 : Math.min(330, 150 + r.t * 260); let tx, ty, td;
       if (r.foe) { if (!p.dead && p.y > 17 && r.d > p.d) { const T = (r.d - p.d) / (sp + p.sp); tx = p.x + p.vx * T; ty = p.y + p.vy * T; td = p.d + p.sp * T; } } else if (r.e && !r.e.gone) { tx = r.e.x; ty = r.e.y; td = r.e.d; }
       let k = Math.min(1, dt * (r.foe ? 2.1 : 5.5) * Math.min(1, r.t * 2.4)); if (tx !== undefined) { const a = tx - r.x, b = ty - r.y, c = td - r.d, l = Math.hypot(a, b, c) || 1; r.vx += ((a / l) * sp - r.vx) * k; r.vy += ((b / l) * sp - r.vy) * k; r.vd += ((c / l) * sp - r.vd) * k; } else if (!r.foe) r.vd += (sp - r.vd) * k;
       r.x += r.vx * dt; r.y += r.vy * dt; r.d += r.vd * dt; r.o.position.set(r.x, r.y, -r.d); r.o.lookAt(r.x - r.vx, r.y - r.vy, -r.d + r.vd); r.tr.push(r.x, r.y, -r.d); this.fx.gl(r.x, r.y, -r.d, 0, 0, 0, 0.08, r.foe ? 5 : 3.4, 1, [4, 1.7, 0.5], 0.9);
@@ -184,20 +178,20 @@ export class Game {
   }
   shoot(e, y = e.y, sp = 62, err = 4) { const p = this.p, dd = e.d - p.d, T = Math.max(0.3, dd / (sp + p.sp)), l = Math.hypot(p.x + p.vx * T - e.x, p.y + p.vy * T - y); if (dd < 90) return; this.eb.push({ x: e.x, y, d: e.d - 6, vx: (p.x + (p.vx * 0.85) * T - e.x + R(err)) / T, vy: (p.y + p.vy * 0.6 * T - y + R(err * 0.7)) / T, vd: -sp, t: 0 }); this.fx.gl(e.x, y, -e.d + 7, 0, 0, 0, 0.09, 5, 2, [5, 1.8, 0.6], 1); return l; }
   entities(dt) {
-    const p = this.p, D = Math.min(1, this.stage / 9), live = this.mode === 'play' && !p.dead;
+    const p = this.p, D = hard(this.stage), live = this.mode === 'play' && !p.dead;
     for (const e of this.ents) {
       if (e.gone === 1) continue; const f = e.d - p.d; if (f < -70) { if (e.t === 'dam') this.dam = null; this.kill(e); continue; } e.ph += dt; const o = e.o; e.cd -= dt;
       const ox = e.x, oy = e.y;
-      if (e.t === 'boat' || e.t === 'barge') { e.d += e.v * dt; const c = riverC(e.d), w = riverW(e.d) - 13; e.x += riverSlope(e.d) * e.v * dt + (e.t === 'boat' ? Math.sin(e.ph * 0.5) * 5 * dt : 0); e.x = clamp(e.x, c - w, c + w); o.rotation.set(Math.sin(e.ph * 1.7) * 0.03, 0, Math.sin(e.ph * 1.3) * 0.045); if (e.t === 'boat' && live && f < 620 && e.cd < 0) { e.cd = lerp(1.5, 0.75, D) * (0.8 + Math.random() * 0.5); this.shoot(e, 6); } }
+      if (e.t === 'boat' || e.t === 'barge') { e.d += e.v * dt; const c = riverC(e.d), w = riverW(e.d) - 13; e.x += riverSlope(e.d) * e.v * dt + (e.t === 'boat' ? Math.sin(e.ph * 0.5) * 5 * dt : 0); e.x = clamp(e.x, c - w, c + w); o.rotation.set(Math.sin(e.ph * 1.7) * 0.03, 0, Math.sin(e.ph * 1.3) * 0.045); if (e.t === 'boat' && live && f < 620 && e.cd < 0) { e.cd = lerp(2, 1.1, D) * (0.8 + Math.random() * 0.5); this.shoot(e, 6, 54); } }
       else if (e.t === 'heli') {
         // pluje pomalu ze strany na stranu; střílí krátkou dávku a vždy jen jeden vrtulník naráz, zblízka už ne
         if (f < 480) e.d += e.v * dt; const c = riverC(e.d); e.x = c + e.x0 + Math.sin(e.ph * 0.42) * 11; e.y = e.y0 + Math.sin(e.ph * 0.8) * 1.6; o.rotation.set(-0.06, Math.sin(e.ph * 0.4) * 0.2, -Math.cos(e.ph * 0.42) * 0.16); o.userData.rotor.rotation.y += dt * 34;
-        if (live && f < 560 && f > 170 && e.cd < 0) { if (e.n) { e.n = 0; e.cd = lerp(3, 1.7, D) * (0.85 + Math.random() * 0.3); this.shoot(e, e.y - 0.8, 74); } else if (this.t > this.heliT) { this.heliT = this.t + lerp(1.1, 0.6, D); e.n = 1; e.cd = 0.2; this.shoot(e, e.y - 0.8, 74); } else e.cd = 0.15; }
+        if (live && f < 560 && f > 170 && e.cd < 0) { if (e.n) { e.n = 0; e.cd = lerp(3, 1.7, D) * (0.85 + Math.random() * 0.3); this.shoot(e, e.y - 0.8, 62); } else if (this.t > this.heliT) { this.heliT = this.t + lerp(1.1, 0.6, D); e.n = 1; e.cd = 0.2; this.shoot(e, e.y - 0.8, 62); } else e.cd = 0.15; }
       }
-      else if (e.t === 'foe') { if (f < 900) e.d += e.v * dt; e.x = riverC(e.d) + e.x0 * Math.cos(e.ph * 0.8); e.y = e.y0 + Math.sin(e.ph * 1.6) * 7; o.rotation.set(0, 0, Math.sin(e.ph * 0.8) * 0.8); if (live && f < 700 && e.cd < 0) { e.n = (e.n || 0) + 1; e.cd = e.n % 4 ? 0.12 : 1.1; this.shoot(e, e.y, 125, 7); } if (Math.random() < dt * 40) this.fx.gl(e.x, e.y, -e.d - 6, 0, 0, 0, 0.3, 2.5, 0.5, [3, 1, 0.3], 0.5); }
+      else if (e.t === 'foe') { if (f < 900) e.d += e.v * dt; e.x = riverC(e.d) + e.x0 * Math.cos(e.ph * 0.8); e.y = e.y0 + Math.sin(e.ph * 1.6) * 7; o.rotation.set(0, 0, Math.sin(e.ph * 0.8) * 0.8); /* dvě střely s velkým rozptylem, vždy jen jedna stíhačka naráz a zblízka už ne */ if (live && f < 700 && f > 210 && e.cd < 0) { if (e.n) { e.n = 0; e.cd = lerp(3.2, 2, D); this.shoot(e, e.y, 82, lerp(15, 9, D)); } else if (this.t > this.foeT) { this.foeT = this.t + lerp(1.4, 0.8, D); e.n = 1; e.cd = 0.22; this.shoot(e, e.y, 82, lerp(15, 9, D)); } else e.cd = 0.2; } if (Math.random() < dt * 40) this.fx.gl(e.x, e.y, -e.d - 6, 0, 0, 0, 0.3, 2.5, 0.5, [3, 1, 0.3], 0.5); }
       else if (e.t === 'mine') { e.y = 0.6 + Math.sin(e.ph * 1.5) * 0.35; o.rotation.set(Math.sin(e.ph) * 0.14, e.ph * 0.3, Math.cos(e.ph * 0.8) * 0.14); }
       else if (e.t === 'sam') { if (live && f < 640 && f > 170 && e.cd < 0 && p.y > 26) { e.cd = lerp(3.6, 2, D); this.missile(e.x, e.y + 5, e.d); } }
-      else if (e.t === 'turret') { if (live && f < 640 && e.cd < 0) { e.cd = lerp(1.3, 0.7, D); this.shoot(e, e.y + 1.5, 90, 5); } }
+      else if (e.t === 'turret') { if (live && f < 640 && e.cd < 0) { e.cd = lerp(1.9, 1.1, D); this.shoot(e, e.y + 1.5, 72, 6); } }
       else if (e.t === 'core') { o.rotation.z += dt * (e.gone ? 0 : 0.8); if (e.gone && Math.random() < dt * 7) this.fx.sm(e.x, e.y, -e.d + 5, 0, 9, 4, 1.6, 4, 13, [0.18, 0.16, 0.15], 0.6); if (e.dam.open) { o.position.y = e.y - 95 * e.dam.open; } }
       else if (e.t === 'gift') { e.y = 9 + Math.sin(e.ph * 2) * 0.8; o.rotation.y += dt * 1.4; e.d += dt * 14; e.x += riverSlope(e.d) * 14 * dt; if (f < 130 && f > 0) { e.x += (p.x - e.x) * dt * 3.2; e.y += 0; } if (live && Math.abs(f) < 6 && Math.hypot(e.x - p.x, e.y - p.y) < 13) { this.snd.play('pick'); this.gain(100, e, e.gift === 'H' ? 'Trup +30' : 'Rakety +3'); if (e.gift === 'H') p.hull = Math.min(100, p.hull + 30); else p.rk = Math.min(9, p.rk + 3); this.kill(e); continue; } }
       else if (e.t === 'dam') { if (e.open) { if (e.open < 1) { e.open = Math.min(1, e.open + dt * 0.75); if (Math.random() < dt * 16) this.fx.explode(e.x + R(26), Math.random() * 60, -e.d + 9, 1.1 + Math.random()); this.cam.shake = Math.max(this.cam.shake, 0.55); } e.mid.position.y = -95 * e.open * e.open; e.mid.rotation.x = -e.open * 0.35; } if (f < 500 && Math.random() < dt * 14) this.fx.sm(e.x + (Math.random() < 0.5 ? -41 : 41) + R(5), 1, -e.d + 17, R(6), 7, 8, 1.5, 5, 17, [1.5, 1.5, 1.5], 0.4); }
@@ -206,7 +200,7 @@ export class Game {
       if (e.hp && e.hp < e.hp0 * 0.5 && Math.random() < dt * 14) this.fx.sm(e.x + R(2), e.y + 1, -e.d, R(3), 6, 0, 1.2, 2, 8, [0.2, 0.19, 0.18], 0.55);
       if (!live) continue;
       // srážky
-      if (e.solid) { const h = Math.hypot(p.x - e.x, f); if (p.y < e.top && h < e.solid + 3.2) { this.hurt(26, e.t === 'berg' ? 'Náraz do kry' : 'Náraz do skály'); const s = Math.sign(p.x - e.x) || 1; p.x = e.x + s * (e.solid + 3.4); p.vx = s * 40; e.near = 1; } else if (!e.near && f < 0) { e.near = 1; if (e.t === 'rock' && Math.abs(p.x - e.x) < e.solid + 13 && p.y < e.top) { this.gain(60, { x: p.x, y: p.y, d: p.d + 20 }, 'Těsně!'); p.flow = Math.min(112, p.flow + 8); } } }
+      if (e.solid) { const h = Math.hypot(p.x - e.x, f); if (p.y < e.top && h < e.solid + 3.2) { this.hurt(26, e.t === 'berg' ? 'Náraz do kry' : 'Náraz do skály'); const s = Math.sign(p.x - e.x) || 1; p.x = e.x + s * (e.solid + 3.4); p.sx = p.vx = s * 30; e.near = 1; } else if (!e.near && f < 0) { e.near = 1; if (e.t === 'rock' && Math.abs(p.x - e.x) < e.solid + 13 && p.y < e.top) { this.gain(60, { x: p.x, y: p.y, d: p.d + 20 }, 'Těsně!'); p.flow = Math.min(112, p.flow + 8); } } }
       else if (e.gate && !e.passed && f <= 0) { e.passed = 1; this.gate(e); }
       else if (e.r && !e.gate && e.t !== 'core' && Math.hypot(p.x - e.x, (p.y - e.y) * 1.2, f) < e.r + 2.6) { this.hurt(e.t === 'mine' ? 24 : 34, { mine: 'Zasáhl jsi minu', boat: 'Srážka s lodí', barge: 'Srážka s člunem' }[e.t] || 'Srážka ve vzduchu'); this.destroy(e, true); }
     }
@@ -240,7 +234,7 @@ export class Game {
   /* ---------- vzhled letounu a kamera ---------- */
   visuals(dt, inp, demo) {
     const p = this.p, j = this.jet, fx = this.fx, sl = riverSlope(p.d + 20), k = Math.min(1, dt * 6), z = -p.d;
-    const rel = p.vx - sl * p.sp * 0.82; p.bank += ((clamp(-rel / 58, -1.1, 1.1) * 0.95 - sl * 0.3) * lerp(0.38, 1, ss(3, 12, p.y)) - p.bank) * k; p.pitch += (clamp(p.vy / p.sp, -0.5, 0.5) * 0.95 - p.pitch) * k; p.yaw += (-Math.atan(p.vx / p.sp) * 0.75 - p.yaw) * k;
+    const rel = p.sx; p.bank += ((clamp(-rel / 44, -1.1, 1.1) * 0.95 - sl * 0.3) * lerp(0.38, 1, ss(3, 12, p.y)) - p.bank) * k; p.pitch += (clamp(p.vy / p.sp, -0.5, 0.5) * 0.95 - p.pitch) * k; p.yaw += (-Math.atan(p.vx / p.sp) * 0.75 - p.yaw) * k;
     j.position.set(p.x, p.y + Math.sin(this.t * 2.1) * 0.12, z); j.rotation.set(p.pitch, p.yaw, p.bank, 'YXZ'); if (this.mode === 'play' && !p.dead) j.visible = p.inv <= 0 || p.inv > 1 || Math.sin(p.inv * 50) > -0.4;
     const sc = j.userData.scoop, so = 1 - ss(6, 13, p.y); sc.scale.set(1, 0.15 + 0.85 * so, 1); sc.visible = so > 0.03; flameMat.uniforms.uK.value = p.en <= 0 && !demo ? 0 : 0.18 + p.boost * 0.82;
     j.updateMatrixWorld();
@@ -259,10 +253,10 @@ export class Game {
     const gh = height(c.x, p.d - bk) + 3.5; if (c.y < gh) c.y = gh; c.shake = Math.max(0, c.shake - dt * 2.2); const sh = c.shake * c.shake * 1.1 + p.boost * 0.05;
     c.roll += (-p.bank * 0.2 - c.roll) * a; c.fov += (62 + p.boost * 17 - c.fov) * a; this.camPos.set(c.x + R(sh), c.y + R(sh), c.z); this.look.set(p.x + p.vx * 0.26, p.y * 0.9 + 3 + p.vy * 0.12, z - 48);
     this.trL.update(dt, this.camPos, 0.75); this.trR.update(dt, this.camPos, 0.75); this.wake.update(dt, this.camPos, 1.9);
-    if (!demo && this.once('bird', 9) && Math.random() < 0.5 && blendAt(p.d).i !== 4) this.birds.spawn(riverC(p.d + 700) + R(20), 9 + Math.random() * 14, z - 700); this.birds.update(dt, z);
+    if (!demo && this.once('bird', 9) && Math.random() < 0.5 && !BIOMES[blendAt(p.d).i].lava) this.birds.spawn(riverC(p.d + 700) + R(20), 9 + Math.random() * 14, z - 700); this.birds.update(dt, z);
     // sopka
-    const b = blendAt(p.d + 150, -200, 750), wv = (b.i === 4 ? 1 - b.t : 0) + (b.j === 4 && b.i !== 4 ? b.t : b.j === 4 ? b.t : 0), v = this.volcano; v.visible = wv > 0.01;
-    if (v.visible) { const f = (((p.d / STAGE) % 5) + 5) % 5 - 4, s = 560 + 330 * clamp(f, -0.1, 1); v.position.set(c.x * 0.9 + riverC(p.d + 1500) * 0.1 - 160, -20, z - 1750); v.scale.set(s * 1.5, s, s * 1.5); v.material.uniforms.uA.value = Math.min(1, wv); if (Math.random() < dt * 9) fx.sm(v.position.x + R(60), s - 20, v.position.z, R(10) + 14, 46, 0, 9, 150, 420, [0.14, 0.09, 0.09], 0.5, { in: 0.15 }); }
+    const b = blendAt(p.d + 150, -200, 750), LV = N - 1, wv = (b.i === LV ? 1 - b.t : 0) + (b.j === LV ? b.t : 0), v = this.volcano; v.visible = wv > 0.01;
+    if (v.visible) { const f = (((p.d / STAGE) % N) + N) % N - LV, s = 560 + 330 * clamp(f, -0.1, 1); v.position.set(c.x * 0.9 + riverC(p.d + 1500) * 0.1 - 160, -20, z - 1750); v.scale.set(s * 1.5, s, s * 1.5); v.material.uniforms.uA.value = Math.min(1, wv); if (Math.random() < dt * 9) fx.sm(v.position.x + R(60), s - 20, v.position.z, R(10) + 14, 46, 0, 9, 150, 420, [0.14, 0.09, 0.09], 0.5, { in: 0.15 }); }
   }
   camPos = new THREE.Vector3(); look = new THREE.Vector3();
 

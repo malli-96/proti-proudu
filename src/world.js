@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { n2, fbm, ridge, ss, lerp, clamp, rng } from './noise.js';
-import { BIOMES, STAGE, blendAt } from './biomes.js';
+import { BIOMES, STAGE, blendAt, levelAt } from './biomes.js';
 import { patch, ROCK_GLSL, U, FOG_GLSL } from './shared.js';
 import { waterMat } from './water.js';
 import { treeGeometry, leafMaterial, rockGeometry } from './nature.js';
@@ -9,7 +9,7 @@ import { treeGeometry, leafMaterial, rockGeometry } from './nature.js';
 // Sklon řeky je dán vlnami, před každou přehradou se tok narovná, aby šlo mířit na jádro.
 const slope0 = (d) => {
   const k = Math.max(1, Math.round((d + 400) / STAGE)), q = d - k * STAGE, straight = ss(-1250, -850, q) * (1 - ss(40, 420, q));
-  return ((150 / 560) * Math.cos(d / 560 + 0.4) + (58 / 233) * Math.cos(d / 233 + 1.3) + (10 / 97) * Math.cos(d / 97)) * (1 - straight);
+  return ((150 / 560) * Math.cos(d / 560 + 0.4) + (58 / 233) * Math.cos(d / 233 + 1.3) + (10 / 97) * Math.cos(d / 97)) * (1 - straight) * levelAt(d).bend; // u hráze je sklon nulový, takže změna úrovně nedělá skok
 };
 const TS = 4, TN = (STAGE * 100) / TS, CT = new Float64Array(TN + 2), O0 = 100; // tabulka začíná 400 m před startem
 for (let i = 1; i < CT.length; i++) CT[i] = CT[i - 1] + slope0((i - 0.5 - O0) * TS) * TS;
@@ -17,7 +17,7 @@ const C0 = CT[O0];
 export function riverC(d) { const q = clamp(d / TS + O0, 0, TN), i = Math.floor(q); return CT[i] + (CT[i + 1] - CT[i]) * (q - i) - C0; }
 export const riverSlope = (d) => (d / TS + O0 >= TN || d < -390 ? 0 : slope0(d));
 export function riverW(d) {
-  let w = 56 + 13 * Math.sin(d / 410 + 2) + 9 * n2(d / 170, 3.3);
+  let w = 56 + 13 * Math.sin(d / 410 + 2) + 9 * n2(d / 170, 3.3); w *= levelAt(d).wide;
   const k = Math.round(d / STAGE); if (k > 0) w = lerp(52, w, ss(40, 260, Math.abs(d - k * STAGE)));
   return w;
 }
@@ -46,7 +46,20 @@ const H = [
     const r = ridge(x / 120, d / 120, 4);
     return Math.min(e * 0.5, 4 + n2(x / 20, d / 20) * 3) + ss(8, 90, e) * r * 62 + ss(6, 40, e) * Math.abs(n2(x / 17, d / 17)) * 13 + ss(90, 480, e) * ridge(x / 300, d / 300, 3) * 170;
   },
+  (e, x, d) => { // duny: ostré hřebeny, jedna strana pozvolná
+    const wx = x + n2(x / 120, d / 120) * 40, a = 1 - Math.abs(n2(wx / 105 + d / 260, d / 170)) * 1.7, b = 1 - Math.abs(n2(wx / 46 + 8, d / 80)) * 1.5;
+    return Math.min(e * 0.22, 2.4) + ss(8, 80, e) * (Math.pow(clamp(a), 1.5) * 30 + clamp(b) * 5) + ss(130, 520, e) * Math.pow(clamp(1 - Math.abs(n2(x / 300, d / 330)) * 1.5), 1.6) * 85;
+  },
+  (e, x, d) => { // terasy
+    const q = (3 + ss(4, 330, e) * 92 * clamp(0.62 + fbm(x / 190, d / 190, 3) * 1.1, 0.12, 1.4) + n2(x / 70, d / 70) * 5) / 6.5, f = Math.floor(q);
+    return Math.min(e * 0.45, 6.5 * (f + ss(0.5, 0.92, q - f)) + 0.6) + ss(300, 700, e) * ridge(x / 280, d / 280, 3) * 120;
+  },
+  (e, x, d) => { // ledovec: kolmá stěna, nahoře trhliny
+    const q = e + fbm(x / 38, d / 38, 3) * 26, c = Math.abs(n2(x / 34 + 2, d / 58));
+    return Math.min(e * 0.5, 2.5) + ss(9, 20, q) * (30 + n2(x / 12, d / 12) * 5) + ss(38, 52, q) * (20 + n2(x / 60, d / 60) * 14) - ss(24, 60, e) * (1 - ss(0, 0.09, c)) * 17 + ss(150, 640, e) * ridge(x / 320, d / 320, 4) * 210;
+  },
 ];
+const hgt = (l, e, x, d) => { const B = BIOMES[l], h = H[B.k](e, x, d); return B.amp === 1 ? h : Math.min(h, 4) + Math.max(0, h - 4) * B.amp; };
 export function shoreDist(x, d, c = riverC(d), w = riverW(d)) {
   return Math.abs(x - c) - w + n2(x / 45, d / 45) * 8 + n2(x / 14, d / 14) * 2.6;
 }
@@ -54,8 +67,8 @@ export function height(x, d, c = riverC(d), w = riverW(d)) {
   const e = shoreDist(x, d, c, w);
   if (e <= 0) return Math.max(-7, e * 0.36);
   const b = blendAt(d);
-  let h = H[b.i](e, x, d);
-  if (b.t > 0) h = lerp(h, H[b.j](e, x, d), b.t);
+  let h = hgt(b.i, e, x, d);
+  if (b.t > 0) h = lerp(h, hgt(b.j, e, x, d), b.t);
   const k = Math.round(d / STAGE);
   if (k > 0) { // skalní opěry přehrady
     const g = Math.exp(-(((d - k * STAGE) / 62) ** 2)) * ss(0, 24, e);
@@ -97,7 +110,7 @@ const rockMats = {};
 /** Skála pro volně stojící objekty (oblouky, věže, balvany). */
 export function rockMat(b) {
   return (rockMats[b] ||= patch(new THREE.MeshStandardMaterial({ color: BIOMES[b].rock, roughness: 0.9 }), {
-    key: 'rock', uniforms: { uRP: { value: new THREE.Vector4(...BIOMES[b].par) }, uMoss: { value: BIOMES[b].ground.clone().multiplyScalar(b === 1 || b === 4 ? 0 : 1) } },
+    key: 'rock', uniforms: { uRP: { value: new THREE.Vector4(...BIOMES[b].par) }, uMoss: { value: BIOMES[b].ground.clone().multiplyScalar([1, 4, 5, 7].includes(BIOMES[b].k) ? 0 : 1) } },
     fPars: 'uniform vec4 uRP; uniform vec3 uMoss;\n' + ROCK_GLSL,
     fColor: /* glsl */`vec3 p_=vWPos,gN=normalize(vWNor); float h1,h2; vec3 dx_=dFdx(p_), dy_=dFdy(p_); vec3 d1=triDetail(p_*.033,dx_*.033,dy_*.033,gN,.8,h1), d2=triDetail(p_*.16,dx_*.16,dy_*.16,gN,.6,h2); vec3 tN=normalize(gN+d1+d2);
       vec3 alb=diffuseColor.rgb*(.4+.7*h1+.45*h2); float bd=texture2D(uNoise,vec2(p_.y*.03,.37)).b; alb*=mix(vec3(1.),mix(vec3(.62,.5,.5),vec3(1.5,1.35,1.2),smoothstep(.3,.7,bd)),uRP.y);
@@ -133,7 +146,11 @@ const FLORA = [
   [['broad', 210, 380, 1.15, 1.5, 0.6], ['palm', 60, 110, 1.15, 0.9, 0.5], ['bush', 110, 150, 1, 1.6, 0.5], ['reed', 90, 18, 1, 0.9, -0.3]],
   [['snowpine', 330, 420, 1, 1.15, 1.5]],
   [['dead', 60, 260, 1, 0.8, 2]],
+  [['palm', 26, 60, 1, 0.7, 0.5], ['reed', 110, 20, 1, 0.9, -0.3], ['bush', 34, 160, 0.6, 0.6, 1]],
+  [['broad', 70, 420, 0.9, 0.7, 2], ['palm', 34, 200, 0.95, 0.7, 1], ['bush', 130, 260, 0.7, 0.9, 0.8], ['reed', 200, 40, 1, 0.9, -0.35]],
+  [['snowpine', 26, 300, 0.7, 0.7, 12]],
 ];
+Object.assign(FLORA, { forest: [['broad', 250, 420, 1.05, 1.1, 1], ['bush', 130, 260, 0.8, 1.1, 0.6], ['reed', 90, 24, 1, 0.9, -0.3]], savanna: [['broad', 34, 420, 0.95, 0.7, 1.5], ['bush', 90, 300, 0.7, 0.7, 1], ['reed', 240, 60, 1, 0.9, -0.35]] });
 const TINT = { palm: ['#7f9a3e', '#a8b050'], broad: ['#4d7a2c', '#8a9a3c'], reed: ['#8a9a45', '#c0b060'], bush: ['#5d7a34', '#9a9148'], pine: ['#3f5a30', '#5d6a38'], snowpine: ['#51706a', '#7f9a98'], dead: ['#2a2220', '#4a3a34'] };
 
 export class World {
@@ -185,10 +202,10 @@ export class World {
   flora(g, ci, d0) {
     const r = rng(ci * 7919 + 13), b = blendAt(d0 + CH / 2), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), A = new THREE.Color(), B = new THREE.Color();
     const kinds = new Map();
-    for (const [bi, w] of [[b.i, 1 - b.t], [b.j, b.t]]) if (w > 0.02) for (const f of FLORA[bi]) { const k = kinds.get(f[0]); const c = f[1] * w * this.veg; if (!k || k.c < c) kinds.set(f[0], { f, c }); }
+    for (const [bi, w] of [[b.i, 1 - b.t], [b.j, b.t]]) if (w > 0.02) for (const f of FLORA[BIOMES[bi].flora]) { const k = kinds.get(f[0]); const c = f[1] * w * this.veg; if (!k || k.c < c) kinds.set(f[0], { f, c }); }
     for (const [kind, { f, c }] of kinds) {
       const max = Math.ceil(c), im = new THREE.InstancedMesh(treeGeometry(kind), leafMaterial, max); let n = 0;
-      A.set(TINT[kind][0]); B.set(TINT[kind][1]);
+      const tn = BIOMES[b.t > 0.5 ? b.j : b.i].leaf?.[kind] || TINT[kind]; A.set(tn[0]); B.set(tn[1]);
       for (let t = 0; t < max * 2 && n < max; t++) {
         const d = d0 + r() * CH, side = r() < 0.5 ? -1 : 1, w = riverW(d), cc = riverC(d), x = cc + side * (w - 6 + Math.pow(r(), 1.7) * f[2]);
         if (kind !== 'reed' && n2(x / 55 + 40, d / 55) < -0.12) continue;
@@ -201,7 +218,7 @@ export class World {
       im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); g.add(im); this.treeLayer.push(im);
     }
     // balvany u břehu
-    const bi = b.t > 0.5 ? b.j : b.i, cnt = [6, 26, 14, 26, 34][bi], im = new THREE.InstancedMesh(rockGeometry(), rockMat(bi), cnt);
+    const bi = b.t > 0.5 ? b.j : b.i, cnt = [6, 26, 14, 26, 34, 5, 12, 18][BIOMES[bi].k], im = new THREE.InstancedMesh(rockGeometry(), rockMat(bi), cnt);
     for (let i = 0; i < cnt; i++) {
       const d = d0 + r() * CH, x = riverC(d) + (r() < 0.5 ? -1 : 1) * (riverW(d) - 5 + Math.pow(r(), 2) * 70), h = height(x, d), k = 0.8 + Math.pow(r(), 3) * 5.5;
       im.setMatrixAt(i, m.compose(p.set(x, h - k * 0.2, -(d - d0)), q.setFromEuler(e.set(r() * 6, r() * 6, r() * 6)), s.set(k * (0.8 + r() * 0.6), k * (0.6 + r() * 0.5), k)));
@@ -209,7 +226,7 @@ export class World {
     im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); g.add(im);
   }
   waterfall(g, ci, d0) {
-    const r = rng(ci * 104729 + 5), b = blendAt(d0 + 80), bi = b.t > 0.5 ? b.j : b.i, ch = [0, 0.16, 0.5, 0.42, 0][bi];
+    const r = rng(ci * 104729 + 5), b = blendAt(d0 + 80), bi = b.t > 0.5 ? b.j : b.i, ch = [0, 0.16, 0.5, 0.42, 0, 0, 0.3, 0.3][BIOMES[bi].k];
     for (const side of [-1, 1]) {
       if (r() > ch) continue;
       const d = d0 + 30 + r() * 100, c = riverC(d), w = riverW(d), pts = []; let top = 0;

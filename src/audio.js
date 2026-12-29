@@ -8,7 +8,7 @@ const SONG = [ // akordy, tempo a barva pro jednotlivé krajiny
   { bpm: 128, ch: [[40, 47, 52, 55], [41, 48, 53, 57], [40, 47, 52, 55], [38, 45, 54, 57]], w: 'sawtooth' },
 ];
 export class Sound {
-  constructor() { this.muted = localStorage.getItem('pp_mute') === '1'; this.song = 0; this.int = 0; }
+  constructor() { this.muted = localStorage.getItem('pp_mute') === '1'; this.song = 0; this.tr = 0; this.int = 0; }
   start() {
     if (this.c) { this.c.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
@@ -48,7 +48,7 @@ export class Sound {
   tick() {
     const c = this.c; if (!c || c.state !== 'running') return; if (this.next < c.currentTime) this.next = c.currentTime + 0.05;
     while (this.next < c.currentTime + 0.18) {
-      const S = SONG[this.song], s = this.step, t = this.next, bar = Math.floor(s / 16) % 4, ch = S.ch[bar], i = s % 16, k = this.int, m = this.mus;
+      const S = SONG[this.song], s = this.step, t = this.next, bar = Math.floor(s / 16) % 4, ch = S.ch[bar].map((n) => n + this.tr), i = s % 16, k = this.int, m = this.mus;
       if (i === 0) for (const n of ch) { for (const dt of [-0.6, 0.6]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = N(n) + dt; const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(260, t); f.frequency.linearRampToValueAtTime(620 + k * 900, t + 1); f.frequency.linearRampToValueAtTime(260, t + 2.3); const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05, t + 0.5); g.gain.linearRampToValueAtTime(0, t + (60 / S.bpm) * 4.4); o.connect(f).connect(g).connect(m); g.connect(this.rev); o.start(t); o.stop(t + (60 / S.bpm) * 4.5); } }
       const a = ch[[0, 2, 1, 3, 2, 1, 3, 2][(i + bar * 3) % 8]] + (i % 4 === 2 ? 24 : 12); if (i % 2 === 0 || k > 0.45) this.tone(t, 0.28, 0.07 + 0.03 * k, N(a), N(a), S.w === 'sawtooth' ? 'triangle' : S.w, m, 0.5);
       if (k > 0.1) { if (i % 4 === 0) this.tone(t, 0.18, 0.5, 130, 42, 'sine', m, 0); if ([0, 3, 6, 8, 11, 14].includes(i)) this.tone(t, 0.2, 0.2, N(ch[0] - 12), N(ch[0] - 12), 'triangle', m, 0); }

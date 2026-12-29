@@ -12,7 +12,7 @@
 - **Přehrada** uzavírá každou krajinu. Znič modré jádro, které je pokaždé jinde, a prolétni průrvou, nebo hráz přeleť v dosahu radaru.
 - **Čluny s nádržemi** po zničení uvolní rakety, nebo opravu trupu.
 
-Pět krajin: Delta za úsvitu, Rudý kaňon, Mlžné věže, Fjord polární záře a Pramen v ohni. Potom řeka začíná znovu, rychleji.
+Dvacet úrovní od Delty za úsvitu po Pramen v ohni: osm druhů terénu, každá úroveň má vlastní světlo, počasí, šířku a zákruty řeky i skladbu nepřátel. Obtížnost roste postupně, po dvacáté úrovni začíná řeka znovu a rychleji. Úrovně popisuje tabulka `BIOMES` v `src/biomes.js`. V krajině, do které jsi už doletěl, můžeš příště začít.
 
 ## Ovládání
 
@@ -24,7 +24,7 @@ Pět krajin: Delta za úsvitu, Rudý kaňon, Mlžné věže, Fjord polární zá
 | Přídavné spalování | Shift | B, LT | Plyn |
 | Pauza / zvuk | P / M | Start | tlačítko vpravo nahoře |
 
-Myš řídí svým pohybem, ne polohou kurzoru: když se zastaví, letoun se srovná. Připojený gamepad nebo joystick myš za letu vypne (prohlížeč ho ohlásí až po stisku tlačítka). U joysticku je kanón na spoušti, raketa na druhém přídavné spalování na třetím a pauza na šestém (u větších na desátém) tlačítku. Přitažením páčky letoun stoupá, volba Obrátit výšku to otočí.
+Myš řídí svým pohybem, ne polohou kurzoru: když se zastaví, letoun se srovná. Připojený gamepad nebo joystick myš za letu vypne (prohlížeč ho ohlásí až po stisku tlačítka). U joysticku je kanón na spoušti, raketa na druhém přídavné spalování na třetím a pauza na šestém (u větších na desátém) tlačítku. Přitažením páčky letoun stoupá, volba Obrátit výšku to otočí. Citlivost ovladače i myši se nastavuje v nabídce a v pauze.
 
 ## Spuštění
 

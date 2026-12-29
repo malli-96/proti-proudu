@@ -53,7 +53,7 @@ export class Reflection {
   setSize(w, h) { this.rt.setSize(Math.max(16, w | 0), Math.max(16, h | 0)); }
   render(renderer, scene, camera, hide) {
     WU.uDeep.value.copy(look.deep); WU.uShal.value.copy(look.shallow); WU.uNight.value = look.star;
-    WU.uLava.value = look.i === 4 ? 1 - look.t * (look.j !== 4) : look.j === 4 ? look.t : 0;
+    WU.uLava.value = look.lava;
     const c = this.cam, e = camera.matrixWorld;
     const pos = new THREE.Vector3().setFromMatrixPosition(e), f = new THREE.Vector3(0, 0, -1).transformDirection(e), up = new THREE.Vector3(0, 1, 0).transformDirection(e);
     pos.y *= -1; f.y *= -1; up.y *= -1;
